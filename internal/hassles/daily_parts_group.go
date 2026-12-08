@@ -6,6 +6,7 @@ import (
 	"errors"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -291,9 +292,8 @@ func dailyPartsDateParams(p *ical.Prop, local bool) bool {
 	return !local || p.Params.Get("TZID") == Zone
 }
 
-// Only property order is irrelevant for read comparison. Missing defaults,
-// alternate values and duplicates are NOT filled or normalized into authority.
-func dailyPartsRuleRestriction(p *ical.Prop, expected string) string {
+// Compare only; the resource, revision and writes retain the observed rule.
+func dailyPartsRuleRestriction(p *ical.Prop, expected string, startMinute int) string {
 	if p == nil || len(p.Params) != 0 || len(p.Value) > 1024 {
 		return "missing or unsupported RRULE property"
 	}
@@ -316,6 +316,13 @@ func dailyPartsRuleRestriction(p *ical.Prop, expected string) string {
 			return "RRULE " + kv[0] + " differs from the saved schedule"
 		}
 		delete(want, kv[0])
+	}
+	// These are the only omissions equivalent to the compiled DAILY rule.
+	// An omitted BYMINUTE cannot stand for the two slots of a half-hourly rule.
+	for key, value := range map[string]string{"INTERVAL": "1", "WKST": "MO", "BYMINUTE": strconv.Itoa(startMinute)} {
+		if want[key] == value {
+			delete(want, key)
+		}
 	}
 	if len(want) != 0 {
 		var missing []string
@@ -470,7 +477,7 @@ func dailyPartsAdmit(o caldav.CalendarObject, loc Location, uidCounts map[string
 		if member.AnchorEpochMillis != start.UnixMilli() {
 			return meta, title, uid, denied + "event start differs from the saved schedule (DTSTART)"
 		}
-		if why := dailyPartsRuleRestriction(e.Props.Get("RRULE"), member.RRule); why != "" {
+		if why := dailyPartsRuleRestriction(e.Props.Get("RRULE"), member.RRule, start.Minute()); why != "" {
 			return meta, title, uid, denied + why
 		}
 		return meta, title, uid, ""

@@ -224,13 +224,13 @@ func TestDailyPartsGroupsEveryMemberGuards(t *testing.T) {
 			e.Props["DURATION"] = append(e.Props["DURATION"], e.Props["DURATION"][0])
 		},
 		"duration-and-end": func(o *caldav.CalendarObject) { o.Data.Events()[0].Props.SetDateTime("DTEND", now) },
-		"rule-missing-interval": func(o *caldav.CalendarObject) {
+		"rule-nondefault-interval": func(o *caldav.CalendarObject) {
 			e := o.Data.Events()[0]
-			e.Props.Get("RRULE").Value = strings.Replace(e.Props.Get("RRULE").Value, ";INTERVAL=1", "", 1)
+			e.Props.Get("RRULE").Value = strings.Replace(e.Props.Get("RRULE").Value, ";INTERVAL=1", ";INTERVAL=2", 1)
 		},
-		"rule-missing-wkst": func(o *caldav.CalendarObject) {
+		"rule-nondefault-wkst": func(o *caldav.CalendarObject) {
 			e := o.Data.Events()[0]
-			e.Props.Get("RRULE").Value = strings.Replace(e.Props.Get("RRULE").Value, ";WKST=MO", "", 1)
+			e.Props.Get("RRULE").Value = strings.Replace(e.Props.Get("RRULE").Value, ";WKST=MO", ";WKST=SU", 1)
 		},
 		"rule-missing-minute": func(o *caldav.CalendarObject) {
 			e := o.Data.Events()[0]

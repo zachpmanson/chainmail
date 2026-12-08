@@ -71,6 +71,21 @@ func TestWebDailyPartsCompletionOfOnlyOccurrence(t *testing.T) {
 	}
 }
 
+func TestDailyPartsRuleDefaultsDoNotSupplyMissingHalfHourSlot(t *testing.T) {
+	const halfHourRule = "FREQ=DAILY;INTERVAL=1;WKST=MO;BYMINUTE=0,30"
+	for _, minute := range []int{0, 30} {
+		for _, tc := range []struct{ actual, why string }{
+			{"FREQ=DAILY", "RRULE missing BYMINUTE"},
+			{"FREQ=DAILY;BYMINUTE=0", "RRULE BYMINUTE differs from the saved schedule"},
+			{"FREQ=DAILY;BYMINUTE=0,30", ""},
+		} {
+			if got := dailyPartsRuleRestriction(&ical.Prop{Value: tc.actual}, halfHourRule, minute); got != tc.why {
+				t.Errorf("minute %d, %s: got %q, want %q", minute, tc.actual, got, tc.why)
+			}
+		}
+	}
+}
+
 func TestWebDailyPartsWorkHoursCompletion(t *testing.T) {
 	ctx := context.Background()
 	b := &dailyPartsCompletionBackend{}
@@ -116,7 +131,7 @@ func TestWebDailyPartsWorkHoursCompletion(t *testing.T) {
 		}
 		o.Data.Children = append(o.Data.Children, zone.Children...)
 		rule := e.Props.Get("RRULE")
-		rule.Value = "BYDAY=MO,TU,WE,TH,FR;FREQ=DAILY;BYMINUTE=30;WKST=MO;INTERVAL=1"
+		rule.Value = "BYDAY=MO,TU,WE,TH,FR;FREQ=DAILY"
 		alarm := e.Children[0]
 		alarm.Props.SetText("DESCRIPTION", "This is an event reminder")
 		alarm.Props.Get("TRIGGER").Value = "P0D"
@@ -155,6 +170,17 @@ func TestWebDailyPartsWorkHoursCompletion(t *testing.T) {
 		t.Fatalf("stale sibling: %v; writes %v", err, b.writes)
 	}
 	b.objects[1] = sibling
+	// Adding an equivalent default still changes raw evidence and invalidates the review.
+	rule := b.objects[1].Data.Events()[0].Props.Get("RRULE")
+	originalRule := rule.Value
+	rule.Value += ";INTERVAL=1"
+	if reread := read(now); !reread.Writable || reread.Revision == first.Revision {
+		t.Fatalf("equivalent rule should stay writable at a new revision: %+v", reread)
+	}
+	if _, err := Mutate(ctx, b, in, now); !errors.Is(err, ErrConflict) || len(b.writes) != 0 {
+		t.Fatalf("changed raw sibling rule: %v; writes %v", err, b.writes)
+	}
+	rule.Value = originalRule
 	b.failAt = 1
 	if _, err := Mutate(ctx, b, in, now); !errors.Is(err, ErrConflict) || len(b.writes) != 1 || b.objects[0].ETag != before.ETag {
 		t.Fatalf("provider precondition: %v; writes %v", err, b.writes)
@@ -207,7 +233,11 @@ func TestWebDailyPartsWorkHoursCompletion(t *testing.T) {
 		why   string
 	}{
 		{event.Children[0].Props.Get("TRIGGER"), "-P0DT0H10M0S", "expected one alert at the event start (VALARM)"},
-		{event.Props.Get("RRULE"), "FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR;BYMINUTE=30", "RRULE missing INTERVAL, WKST"},
+		{event.Props.Get("RRULE"), "FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR;INTERVAL=2", "RRULE INTERVAL differs"},
+		{event.Props.Get("RRULE"), "FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR;WKST=SU", "RRULE WKST differs"},
+		{event.Props.Get("RRULE"), "FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR;BYMINUTE=31", "RRULE BYMINUTE differs"},
+		{event.Props.Get("RRULE"), "FREQ=DAILY", "RRULE missing BYDAY"},
+		{event.Props.Get("RRULE"), "FREQ=DAILY;INTERVAL=1;INTERVAL=1", "extra or repeated RRULE field"},
 		{event.Props.Get("RRULE"), "FREQ=DAILY;PRIVATE=sentinel", "extra or repeated RRULE field"},
 	} {
 		t.Run(tc.why, func(t *testing.T) {
