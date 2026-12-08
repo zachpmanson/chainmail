@@ -200,13 +200,31 @@ func TestWebDailyPartsWorkHoursCompletion(t *testing.T) {
 		t.Fatalf("partial group wrote: %v; writes %v", err, b.writes)
 	}
 	b.objects = fullRoster
-	b.objects[0].Data.Events()[0].Children[0].Props.Get("TRIGGER").Value = "-P0DT0H10M0S"
-	restricted := read(now)
-	fresh.Revision = restricted.Revision
-	if restricted.Writable || restricted.Instance != nil || len(b.writes) != 0 {
-		t.Fatalf("nonzero alarm admitted: %+v", restricted)
-	}
-	if _, err := Mutate(ctx, b, fresh, now); err == nil || len(b.writes) != 0 {
-		t.Fatalf("unsupported group wrote: %v; writes %v", err, b.writes)
+	event := b.objects[0].Data.Events()[0]
+	for _, tc := range []struct {
+		prop  *ical.Prop
+		value string
+		why   string
+	}{
+		{event.Children[0].Props.Get("TRIGGER"), "-P0DT0H10M0S", "expected one alert at the event start (VALARM)"},
+		{event.Props.Get("RRULE"), "FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR;BYMINUTE=30", "RRULE missing INTERVAL, WKST"},
+		{event.Props.Get("RRULE"), "FREQ=DAILY;PRIVATE=sentinel", "extra or repeated RRULE field"},
+	} {
+		t.Run(tc.why, func(t *testing.T) {
+			original := tc.prop.Value
+			defer func() { tc.prop.Value = original }()
+			tc.prop.Value = tc.value
+			restricted := read(now)
+			fresh.Revision = restricted.Revision
+			if restricted.Writable || restricted.Instance != nil || len(b.writes) != 0 {
+				t.Fatalf("unsupported group admitted: %+v", restricted)
+			}
+			if !strings.Contains(restricted.Restriction, tc.why) || strings.Contains(restricted.Restriction, "PRIVATE") || strings.Contains(restricted.Restriction, "sentinel") {
+				t.Fatalf("unexpected restriction: %q", restricted.Restriction)
+			}
+			if _, err := Mutate(ctx, b, fresh, now); err == nil || len(b.writes) != 0 {
+				t.Fatalf("unsupported group wrote: %v; writes %v", err, b.writes)
+			}
+		})
 	}
 }

@@ -293,27 +293,41 @@ func dailyPartsDateParams(p *ical.Prop, local bool) bool {
 
 // Only property order is irrelevant for read comparison. Missing defaults,
 // alternate values and duplicates are NOT filled or normalized into authority.
-func dailyPartsRule(p *ical.Prop, expected string) bool {
+func dailyPartsRuleRestriction(p *ical.Prop, expected string) string {
 	if p == nil || len(p.Params) != 0 || len(p.Value) > 1024 {
-		return false
+		return "missing or unsupported RRULE property"
 	}
 	want := map[string]string{}
-	for _, part := range strings.Split(expected, ";") {
+	parts := strings.Split(expected, ";")
+	for _, part := range parts {
 		kv := strings.SplitN(part, "=", 2)
 		want[kv[0]] = kv[1]
 	}
 	for _, part := range strings.Split(p.Value, ";") {
 		kv := strings.SplitN(part, "=", 2)
 		if len(kv) != 2 {
-			return false
+			return "malformed RRULE field"
 		}
 		value, exists := want[kv[0]]
-		if !exists || value != kv[1] {
-			return false
+		if !exists {
+			return "extra or repeated RRULE field"
+		}
+		if value != kv[1] {
+			return "RRULE " + kv[0] + " differs from the saved schedule"
 		}
 		delete(want, kv[0])
 	}
-	return len(want) == 0
+	if len(want) != 0 {
+		var missing []string
+		for _, part := range parts {
+			key, _, _ := strings.Cut(part, "=")
+			if _, exists := want[key]; exists {
+				missing = append(missing, key)
+			}
+		}
+		return "RRULE missing " + strings.Join(missing, ", ")
+	}
+	return ""
 }
 
 func dailyPartsDuration(e ical.Event, start time.Time) bool {
@@ -377,75 +391,91 @@ func dailyPartsExclusions(e ical.Event, meta *DailyPartsV2Metadata) bool {
 }
 
 func dailyPartsAdmit(o caldav.CalendarObject, loc Location, uidCounts map[string]int, uidUncertain bool) (*DailyPartsV2Metadata, string, string, string) {
-	deny := "Unsupported or conflicting physical DAILY-parts member"
+	const denied = "Calendar event is read-only: "
 	path, err := Resource(loc.CalendarID, o.Path)
-	if err != nil || path != o.Path || !dailyPartsStrongETag(o.ETag) || o.Data == nil || o.Data.Component == nil || o.Data.Name != "VCALENDAR" {
-		return nil, "", "", deny
+	if err != nil || path != o.Path || !dailyPartsStrongETag(o.ETag) {
+		return nil, "", "", denied + "resource location or revision could not be verified"
 	}
-	if len(o.Data.Props["METHOD"]) != 0 {
-		return nil, "", "", deny
+	if o.Data == nil || o.Data.Component == nil || o.Data.Name != "VCALENDAR" || len(o.Data.Props["METHOD"]) != 0 {
+		return nil, "", "", denied + "unsupported calendar record"
 	}
 	for _, child := range o.Data.Children {
 		if child == nil || (child.Name != "VEVENT" && child.Name != "VTIMEZONE") {
-			return nil, "", "", deny
+			return nil, "", "", denied + "unsupported calendar component"
 		}
 	}
 	events := o.Data.Events()
 	if len(events) != 1 {
-		return nil, "", "", deny
+		return nil, "", "", denied + "expected exactly one event in the resource"
 	}
 	e := events[0]
 	for _, name := range []string{"RECURRENCE-ID", "ATTENDEE", "ORGANIZER", "RDATE", "EXRULE"} {
 		if len(e.Props[name]) != 0 {
-			return nil, "", "", deny
+			return nil, "", "", denied + "unsupported " + name + " property"
 		}
 	}
 	uid, ok := dailyPartsText(e.Props, "UID")
 	if !ok || uid == "" || uidUncertain || uidCounts[uid] != 1 {
-		return nil, "", "", deny
+		return nil, "", "", denied + "missing or ambiguous event identity"
 	}
 	title, ok := dailyPartsText(e.Props, "SUMMARY")
 	if !ok || !utf8.ValidString(title) || strings.TrimSpace(title) == "" || len(title) > 500 || strings.ContainsAny(title, "\r\n") {
-		return nil, "", uid, deny
+		return nil, "", uid, denied + "unsupported event title"
 	}
 	desc, ok := dailyPartsText(e.Props, "DESCRIPTION")
 	if !ok {
-		return nil, title, uid, deny
+		return nil, title, uid, denied + "missing or unsupported event description"
 	}
 	meta, err := ParseDailyPartsV2Description(desc)
 	if err != nil {
-		return nil, title, uid, deny
+		return nil, title, uid, denied + "invalid hourly-group metadata"
 	}
 	status := e.Props["STATUS"]
-	if len(status) > 1 {
-		return meta, title, uid, deny
-	}
-	if len(status) == 1 && (len(status[0].Params) != 0 || (status[0].Value != "CONFIRMED" && status[0].Value != "TENTATIVE")) {
-		return meta, title, uid, deny
+	if len(status) > 1 || (len(status) == 1 && (len(status[0].Params) != 0 || (status[0].Value != "CONFIRMED" && status[0].Value != "TENTATIVE"))) {
+		return meta, title, uid, denied + "unsupported event status (STATUS)"
 	}
 	if len(e.Props["TRANSP"]) > 1 {
-		return meta, title, uid, deny
+		return meta, title, uid, denied + "repeated availability property (TRANSP)"
 	}
 	if p := e.Props.Get("TRANSP"); p != nil && (len(p.Params) != 0 || p.Value != "TRANSPARENT") {
-		return meta, title, uid, deny
+		return meta, title, uid, denied + "unsupported event availability (TRANSP)"
 	}
-	if len(e.Props["DTSTART"]) != 1 || !dailyPartsDateParams(e.Props.Get("DTSTART"), true) || len(e.Props["RRULE"]) != 1 {
-		return meta, title, uid, deny
+	if len(e.Props["DTSTART"]) != 1 || !dailyPartsDateParams(e.Props.Get("DTSTART"), true) {
+		return meta, title, uid, denied + "unsupported start property (DTSTART)"
+	}
+	if len(e.Props["RRULE"]) != 1 {
+		return meta, title, uid, denied + "expected exactly one recurrence rule (RRULE)"
 	}
 	start, err := melbourneStart(e.Props.Get("DTSTART"))
-	if err != nil || start.Second() != 0 || !dailyPartsDuration(e, start) || !dailyPartsAlarm(e) || !dailyPartsExclusions(e, meta) {
-		return meta, title, uid, deny
+	if err != nil || start.Second() != 0 {
+		return meta, title, uid, denied + "start is not a supported Melbourne minute"
+	}
+	if !dailyPartsDuration(e, start) {
+		return meta, title, uid, denied + "unsupported five-minute event duration (DTEND or DURATION)"
+	}
+	if !dailyPartsAlarm(e) {
+		return meta, title, uid, denied + "expected one alert at the event start (VALARM)"
+	}
+	if !dailyPartsExclusions(e, meta) {
+		return meta, title, uid, denied + "completion marker or excluded dates do not match (EXDATE)"
 	}
 	logic := meta.Plan.Logic()
 	if scheduleTimezoneRestriction(o.Data, &Schedule{Start: logic.Start, Until: logic.Until}) != "" {
-		return meta, title, uid, deny
+		return meta, title, uid, denied + "unsupported calendar time-zone definition (VTIMEZONE)"
 	}
 	for _, member := range meta.Plan.Members() {
-		if member.MemberID == meta.MemberID && member.AnchorEpochMillis == start.UnixMilli() && dailyPartsRule(e.Props.Get("RRULE"), member.RRule) {
-			return meta, title, uid, ""
+		if member.MemberID != meta.MemberID {
+			continue
 		}
+		if member.AnchorEpochMillis != start.UnixMilli() {
+			return meta, title, uid, denied + "event start differs from the saved schedule (DTSTART)"
+		}
+		if why := dailyPartsRuleRestriction(e.Props.Get("RRULE"), member.RRule); why != "" {
+			return meta, title, uid, denied + why
+		}
+		return meta, title, uid, ""
 	}
-	return meta, title, uid, deny
+	return meta, title, uid, denied + "event is not a member of the saved hourly group"
 }
 
 func dailyPartsStrongETag(tag string) bool {
