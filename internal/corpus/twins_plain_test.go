@@ -142,7 +142,7 @@ func TestPlainTwinParsedHistoryBoundaries(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			raw := mentionHTML + suffix
 			assertPlainTwinOwnImage(t, raw)
-			if _, ok := mentionPlainTokens(raw); !ok {
+			if _, ok := mentionPlainTokens(raw, ""); !ok {
 				t.Fatal("fixture must reproduce the raw history-depth acceptance")
 			}
 			assertPlainTwinHistoryDecision(t, raw, false)
@@ -154,7 +154,7 @@ func TestPlainTwinParsedHistoryBoundaries(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			raw := mentionHTML + `<div class="gmail_quote"><select><div></select></div>` + own + `</div>`
-			if _, ok := mentionPlainTokens(raw); !ok {
+			if _, ok := mentionPlainTokens(raw, ""); !ok {
 				t.Fatal("fixture must reproduce the raw history-depth acceptance")
 			}
 			assertPlainTwinHistoryDecision(t, raw, false)

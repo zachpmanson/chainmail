@@ -13,13 +13,18 @@ lower matching threshold.
 The mailbox receives this evidence only after a positive HTML/plain proof:
 
 - UTF-8 plaintext and HTML, each at most 2 MiB;
-- balanced fragment markup containing only own `div`, `br` and text, plus anchors
-  labeled with `@` and a single simple `mailto:` address;
+- balanced fragment markup containing only own `div`, `br`, `p`, `span` and
+  text, plus anchors labeled with `@` and a single simple `mailto:` address;
 - each anchor projects as its visible label followed by `<address>`, and the
-  complete projection must exactly equal the mailbox's own plaintext;
+  complete projection must exactly equal the mailbox's own plaintext. A recovered
+  quote can instead match the exact `<mailto:address>` projection of those same
+  anchors. Literal angle-bracketed text outside those anchors is not rewritten;
 - no query, fragment, percent-escaped/multiple address, general link, own image,
-  script, style, comment, hidden/event/style attribute, unsupported envelope/tag,
-  unquoted attribute value, duplicate attribute or malformed own structure;
+  script, style element, comment, hidden/event attribute, unsupported envelope/tag,
+  unquoted attribute value, duplicate attribute or malformed own structure. The
+  only admitted inline style is `background-color:transparent` on a text-only
+  `span` that occupies its entire `div` line. Block starts inside a paragraph
+  are rejected instead of relying on HTML parser repair;
 - only an explicit `div` whose HTML ASCII-whitespace-separated class tokens
   include `gmail_quote` may be skipped as quoted history. NBSP, vertical tab and
   other Unicode spaces do not create class tokens;
@@ -40,7 +45,7 @@ its original body bytes. The fallback itself never writes or rewrites content.
 
 Reduction cache format 3 includes the exact plaintext evidence in bounded,
 checksummed length framing. Older/malformed cache rows recompute; future rows are
-not downgraded. Reconciliation rules version 6 makes a version-5 clean checkpoint
-require one normal full verification round after a separately authorized rollout.
-No database migration, forced repair, special message/person rule or deployment
-is part of this source change. Tests use invented content and temporary stores.
+not downgraded. Reconciliation rules version 8 makes a version-7 clean checkpoint
+require a normal full pass under the new rule. The rules-version digest also
+invalidates stale reductions without changing the cache format. No database
+migration, forced repair or special message/person rule is needed. Tests use invented content and temporary stores.

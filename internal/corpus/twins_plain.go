@@ -49,18 +49,34 @@ func plainTwinnable(a, b twinCopy) bool {
 	if !a.quoted && b.quoted {
 		q, m = b, a
 	}
-	return q.quoted && !m.quoted && q.bodyHTML == "" && m.bodyHTML != "" &&
-		q.container != "" && q.container == m.container && q.plain != "" && q.plain == m.plain
+	if !q.quoted || m.quoted || q.bodyHTML != "" || m.bodyHTML == "" ||
+		q.container == "" || q.container != m.container || q.plain == "" || m.plain == "" {
+		return false
+	}
+	if q.plain == m.plain {
+		return true
+	}
+	if !strings.Contains(q.plain, "<mailto:") {
+		return false
+	}
+	// Render the exact addresses proved by the mailbox HTML instead of removing
+	// mailto: from arbitrary quote text, which could conceal a changed link.
+	projected, ok := mentionPlainHTMLWithScheme(m.bodyHTML, "mailto:")
+	return ok && plainTwinText(projected) == q.plain
 }
 
 // Raw syntax and the parsed tree must agree about own content: tokenizer div
 // depth alone cannot establish a history boundary in select/table/foreign HTML.
 func mentionPlainHTML(raw string) (string, bool) {
-	projected, ok := mentionPlainTokens(raw)
+	return mentionPlainHTMLWithScheme(raw, "")
+}
+
+func mentionPlainHTMLWithScheme(raw, scheme string) (string, bool) {
+	projected, ok := mentionPlainTokens(raw, scheme)
 	if !ok {
 		return "", false
 	}
-	parsed, ok := mentionPlainTree(raw)
+	parsed, ok := mentionPlainTree(raw, scheme)
 	if !ok || plainTwinText(parsed) != plainTwinText(projected) {
 		return "", false
 	}
@@ -69,7 +85,7 @@ func mentionPlainHTML(raw string) (string, bool) {
 
 // Tokenization avoids repairing malformed own markup into acceptance. Only an
 // explicit Gmail quote container may be omitted, never an arbitrary blockquote.
-func mentionPlainTokens(raw string) (string, bool) {
+func mentionPlainTokens(raw, scheme string) (string, bool) {
 	z := html.NewTokenizer(strings.NewReader(raw))
 	var out, label strings.Builder
 	var stack []string
@@ -105,7 +121,12 @@ func mentionPlainTokens(raw string) (string, bool) {
 				out.WriteByte(' ')
 			}
 		case html.StartTagToken, html.SelfClosingTagToken:
-			if inAnchor {
+			if inAnchor || (len(stack) > 0 && stack[len(stack)-1] == "span") {
+				return "", false
+			}
+			// The HTML parser implicitly closes p at another block start. Do
+			// not let repaired markup pass merely because its words agree.
+			if len(stack) > 0 && stack[len(stack)-1] == "p" && (token.Data == "div" || token.Data == "p") {
 				return "", false
 			}
 			if token.Data == "div" && gmailQuoteClass(token.Attr) && kind == html.StartTagToken {
@@ -113,12 +134,12 @@ func mentionPlainTokens(raw string) (string, bool) {
 				continue
 			}
 			switch token.Data {
-			case "div", "br":
-				if !plainPresentationAttrs(token.Attr, false) {
+			case "div", "br", "p", "span":
+				if !plainPresentationAttrs(token.Attr, token.Data) {
 					return "", false
 				}
 			case "a":
-				if kind != html.StartTagToken || !plainPresentationAttrs(token.Attr, true) {
+				if kind != html.StartTagToken || !plainPresentationAttrs(token.Attr, token.Data) {
 					return "", false
 				}
 				var href string
@@ -154,6 +175,7 @@ func mentionPlainTokens(raw string) (string, bool) {
 				}
 				out.WriteString(name)
 				out.WriteString(" <")
+				out.WriteString(scheme)
 				out.WriteString(address)
 				out.WriteByte('>')
 				mentions++
@@ -167,7 +189,7 @@ func mentionPlainTokens(raw string) (string, bool) {
 
 // This second projection uses actual HTML subtree boundaries but cannot widen
 // the own-fragment grammar or override a raw-syntax refusal.
-func mentionPlainTree(raw string) (string, bool) {
+func mentionPlainTree(raw, scheme string) (string, bool) {
 	doc, err := html.Parse(strings.NewReader(raw))
 	if err != nil {
 		return "", false
@@ -197,12 +219,12 @@ func mentionPlainTree(raw string) (string, bool) {
 				}
 			case "head":
 				return len(n.Attr) == 0 && n.FirstChild == nil
-			case "div", "br":
-				if !plainPresentationAttrs(n.Attr, false) {
+			case "div", "br", "p", "span":
+				if !plainPresentationAttrs(n.Attr, n.Data) || (n.Data == "span" && !standaloneMentionSpan(n)) {
 					return false
 				}
 			case "a":
-				if !plainPresentationAttrs(n.Attr, true) {
+				if !plainPresentationAttrs(n.Attr, n.Data) {
 					return false
 				}
 				var address string
@@ -225,6 +247,7 @@ func mentionPlainTree(raw string) (string, bool) {
 				out.WriteByte(' ')
 				out.WriteString(name)
 				out.WriteString(" <")
+				out.WriteString(scheme)
 				out.WriteString(address)
 				out.WriteString("> ")
 				mentions++
@@ -250,6 +273,21 @@ func mentionPlainTree(raw string) (string, bool) {
 	return out.String(), true
 }
 
+// The observed transparent span wraps a whole line (the signature). Do not
+// accept inline word splits: the projection writes spaces at tag boundaries.
+func standaloneMentionSpan(n *html.Node) bool {
+	if n.Parent == nil || n.Parent.Type != html.ElementNode || n.Parent.Data != "div" ||
+		n.FirstChild == nil || n.FirstChild.Type != html.TextNode || n.FirstChild != n.LastChild {
+		return false
+	}
+	for c := n.Parent.FirstChild; c != nil; c = c.NextSibling {
+		if c != n && (c.Type != html.TextNode || strings.TrimSpace(c.Data) != "") {
+			return false
+		}
+	}
+	return true
+}
+
 func gmailQuoteClass(attrs []html.Attribute) bool {
 	seen, quote := false, false
 	for _, attr := range attrs {
@@ -271,7 +309,7 @@ func gmailQuoteClass(attrs []html.Attribute) bool {
 	return quote
 }
 
-func plainPresentationAttrs(attrs []html.Attribute, anchor bool) bool {
+func plainPresentationAttrs(attrs []html.Attribute, tag string) bool {
 	seen := map[string]bool{}
 	for _, attr := range attrs {
 		if attr.Namespace != "" || seen[attr.Key] {
@@ -285,18 +323,23 @@ func plainPresentationAttrs(attrs []html.Attribute, anchor bool) bool {
 				return false
 			}
 		case "href":
-			if !anchor {
+			if tag != "a" {
 				return false
 			}
 		case "tabindex":
-			if !anchor || (attr.Val != "-1" && attr.Val != "0") {
+			if tag != "a" || (attr.Val != "-1" && attr.Val != "0") {
+				return false
+			}
+		case "style":
+			// Recognize the inert wrapper used by this rendition, not general CSS.
+			if tag != "span" || attr.Val != "background-color:transparent" {
 				return false
 			}
 		default:
 			return false
 		}
 	}
-	return true
+	return tag != "span" || seen["style"]
 }
 
 func mentionAddress(href string) string {
