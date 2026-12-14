@@ -1,6 +1,5 @@
-import { useQueryClient } from "@tanstack/react-query";
+import useSettingsIntent from "../../lib/prefs/useSettingsIntent";
 import { $api, type PersonSummary } from "../../lib/api/api";
-import { invalidateChains } from "../../lib/api/queryKeys";
 import { when } from "../../lib/ui/stamp";
 import { usePrefs } from "../../lib/prefs/usePrefs";
 import Palette from "./Palette";
@@ -67,36 +66,24 @@ function meLine(me: { person: string; addresses: string[] }): string {
 }
 
 export default function SettingsView() {
-  const queryClient = useQueryClient();
+  const { settings, save, pending, values } = useSettingsIntent();
   const compact = usePrefs((s) => s.compact);
   const setCompact = usePrefs((s) => s.setCompact);
   const status = $api.useQuery("get", "/v1/status", {});
   const stats = $api.useQuery("get", "/v1/stats", {});
-  const settings = $api.useQuery("get", "/v1/settings", {});
-  const save = $api.useMutation("post", "/v1/settings", {
-    onSuccess: (_stored, variables) => {
-      void settings.refetch();
-      // The next sweep is derived from the cadence.
-      void status.refetch();
-      // The pane's marks come from the stored person, so redraw the open thread.
-      if (variables.body?.mePersonId !== undefined) {
-        void invalidateChains(queryClient);
-      }
-    },
-  });
   // Send the person id, not addresses, so aliases stay the identity graph's call.
   // Omitted fields are left unchanged; 0 clears.
   const saveMe = (picked: string) => save.mutate({ body: { mePersonId: Number(picked) } });
   const people = $api.useQuery("get", "/v1/people", {});
   const me = meOptions(
     people.data?.people ?? [],
-    settings.data?.mePersonId,
-    settings.data?.me ?? [],
+    values.mePersonId || undefined,
+    pending.mePersonId === undefined ? (values.me ?? []) : [],
   );
   const meKnown = !settings.isPending && !people.isPending;
-  const every = settings.data?.slurpEvery ?? "";
-  const folder = settings.data?.defaultFolder ?? "";
-  const busy = save.isPending || settings.isPending;
+  const every = values.slurpEvery ?? "";
+  const folder = values.defaultFolder ?? "";
+  const busy = settings.isPending;
 
   return (
     <div className="wrap mx-auto flex w-[min(calc(100%-2rem),58rem)] max-w-[58rem] flex-col gap-4 px-0 py-5 max-[640px]:w-[calc(100%-.5rem)] max-[640px]:pt-3">
@@ -104,7 +91,7 @@ export default function SettingsView() {
         <h1 className="m-0 text-2xl">Settings</h1>
       </header>
 
-      {save.isError ? <InlineAlert compact>{errText(save.error)}</InlineAlert> : null}
+      {settings.isError ? <InlineAlert compact>{errText(settings.error)}</InlineAlert> : null}
 
       <SettingsAccounts />
       <SettingsHassles />
@@ -120,13 +107,15 @@ export default function SettingsView() {
             title="Sync frequency"
             description="How often Chainmail checks Gmail for new messages."
             note={
-              status.data?.nextSlurpAt
-                ? `Next sweep ${when(status.data.nextSlurpAt)}.`
-                : every === "off"
-                  ? "No automatic sweeps; refresh when needed."
-                  : every === ""
-                    ? "Reading the current schedule…"
-                    : "No automatic sweep is scheduled on this host."
+              pending.slurpEvery !== undefined
+                ? "Saving…"
+                : status.data?.nextSlurpAt
+                  ? `Next sweep ${when(status.data.nextSlurpAt)}.`
+                  : every === "off"
+                    ? "No automatic sweeps; refresh when needed."
+                    : every === ""
+                      ? "Reading the current schedule…"
+                      : "No automatic sweep is scheduled on this host."
             }
           >
             <SelectInput
@@ -147,11 +136,12 @@ export default function SettingsView() {
           <SettingRow
             title="Home folder"
             description="The folder shown when you open the inbox."
+            note={pending.defaultFolder !== undefined ? "Saving…" : null}
             valueClassName="w-full items-stretch"
           >
             <FolderPicker
               current={folder}
-              currentAccountId={settings.data?.defaultFolderAccountId}
+              currentAccountId={values.defaultFolderAccountId}
               mode="default"
               ariaLabel="Which folder the home page opens in"
               disabled={busy}
@@ -193,13 +183,15 @@ export default function SettingsView() {
             title="Your mail comes from"
             description="Choose the person whose messages should be marked as yours."
             note={
-              !meKnown
-                ? people.isError
-                  ? "Could not read the people in this corpus."
-                  : "Reading your identity…"
-                : me.value === ""
-                  ? "Nobody is selected, so no messages are marked as yours."
-                  : `${meLine(me)}.`
+              pending.mePersonId !== undefined
+                ? "Saving…"
+                : !meKnown
+                  ? people.isError
+                    ? "Could not read the people in this corpus."
+                    : "Reading your identity…"
+                  : me.value === ""
+                    ? "Nobody is selected, so no messages are marked as yours."
+                    : `${meLine(me)}.`
             }
           >
             <SelectInput

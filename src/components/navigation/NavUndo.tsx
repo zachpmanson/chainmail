@@ -14,7 +14,10 @@ export default function NavUndo() {
         if (label) pushToast(`Undid ${label}`, "note", 5000);
       })
       .catch((error: unknown) => {
-        pushToast(`Undo failed: ${errText(error)}. The action stays in undo history.`, "fail");
+        pushToast(
+          `Undo unconfirmed: ${errText(error)}. Check the mailbox before retrying.`,
+          "fail",
+        );
       });
   };
   useEffect(() => {

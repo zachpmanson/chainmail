@@ -1,10 +1,10 @@
 import { IconX } from "@tabler/icons-react";
 import { Toast } from "@base-ui/react/toast";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { dismissToast, useToasts } from "../../lib/ui/toasts";
 import { buttonClasses } from "./styles";
 
-function ToastList() {
+function ToastList({ children }: { children?: ReactNode }) {
   const notifications = useToasts();
   const { toasts, add, close } = Toast.useToastManager();
   const mirrored = useRef(new Set<number>());
@@ -41,6 +41,7 @@ function ToastList() {
         }}
         className="pointer-events-none fixed right-[.9rem] bottom-[.9rem] z-80 flex max-w-[min(26rem,calc(100vw-1.8rem))] flex-col items-end gap-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
+        {children}
         {[...toasts].reverse().map((toast) => (
           <Toast.Root
             key={toast.id}
@@ -69,10 +70,10 @@ function ToastList() {
 }
 
 /** Mounted once in the shell so a toast outlives the page that raised it. */
-export default function ToastHost() {
+export default function ToastHost({ children }: { children?: ReactNode }) {
   return (
     <Toast.Provider timeout={0} limit={Infinity}>
-      <ToastList />
+      <ToastList>{children}</ToastList>
     </Toast.Provider>
   );
 }

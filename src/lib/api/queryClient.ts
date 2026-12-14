@@ -1,4 +1,5 @@
-import { QueryClient } from "@tanstack/react-query";
+import { MutationCache, QueryClient } from "@tanstack/react-query";
+import { reportWriteError } from "./writeIntent";
 import { ApiError, isAnswer } from "./api";
 
 /** Only a 429 or a network failure is retried; any other status is the answer. */
@@ -14,6 +15,9 @@ function retryDelay(_attempt: number, err: Error): number {
 
 export function makeQueryClient(): QueryClient {
   return new QueryClient({
+    mutationCache: new MutationCache({
+      onError: (error, _variables, _context, mutation) => reportWriteError(error, mutation),
+    }),
     defaultOptions: {
       queries: {
         retry,

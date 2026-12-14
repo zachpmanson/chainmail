@@ -122,6 +122,12 @@ the shared `focus-visible:outline-accent` ring.
 
 ### Feedback
 
+Use [immediate intent](https://romshark.github.io/ux-immediate-intent/) for HTTP mutations. Show the
+request immediately, not an assumed success: *Adding…*, *Archiving…*, *Sending…* until acknowledged.
+Keep unrelated controls usable. A queued write is still pending. If a response is lost, report the
+outcome as unconfirmed; never blindly resend mail. Reconcile only the affected change and preserve
+newer input. Test with slow, failed and out-of-order responses, including navigation while pending.
+
 Transient, non-actionable feedback (saved, copied, completed, operation progress) uses the existing
 toast store and `ToastHost`, not inline confirmations or conditional status rows that shift layout.
 Use existing busy controls rather than redundant progress rows. Success notes use

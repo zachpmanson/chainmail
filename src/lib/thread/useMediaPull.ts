@@ -38,7 +38,7 @@ export function useMediaPull({
       setPullNote(
         e instanceof ApiError && e.status === 403
           ? "This host cannot fetch files (it was started without -media)."
-          : `Fetching the files failed: ${errText(e)}. Nothing was stored — press again to retry.`,
+          : `Attachment fetch unconfirmed: ${errText(e)}. Check the files before retrying.`,
       );
     },
   });

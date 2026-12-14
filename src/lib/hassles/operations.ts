@@ -3,7 +3,7 @@ import { $api, fetchClient } from "../api/api";
 import type { components } from "../api/api.d";
 import { locationKey, type HassleLocation, type HassleTask } from "./forms";
 import { errText } from "../ui/errText";
-import { pushToast, SAID_MS } from "../ui/toasts";
+import { dismissToast, pushToast, SAID_MS } from "../ui/toasts";
 
 export type HassleRequest = components["schemas"]["HassleMutation"];
 export type Operation = {
@@ -14,11 +14,10 @@ export type Operation = {
   status: "writing" | "acknowledged" | "failed";
   blocked: boolean;
   error: string;
+  failureToast?: number;
 };
-type CreateSlot = { id: string; request?: HassleRequest; writing: boolean; error: string };
 type Snapshot = {
   operations: Operation[];
-  create: CreateSlot;
   refreshError: string;
   refreshing: boolean;
 };
@@ -45,9 +44,13 @@ export function projectTasks(base: HassleTask[], operations: Operation[]): Hassl
       instance: null,
       instanceRestriction: "Awaiting Calendar refresh",
       reminder:
-        request.action === "done-instance"
-          ? "Updating next reminder…"
-          : "Timing awaiting Calendar…",
+        op.status === "acknowledged"
+          ? "Saved · refreshing Calendar…"
+          : request.action === "done-instance"
+            ? "Updating next reminder…"
+            : request.action === "create"
+              ? "Adding to Calendar…"
+              : "Saving changes…",
       timing: { state: "unknown", next: null, last: null, note: "" },
     });
   }
@@ -71,7 +74,6 @@ export class HassleOperations {
   private refreshRunning = false;
   private snapshot: Snapshot = {
     operations: [],
-    create: { id: crypto.randomUUID(), writing: false, error: "" },
     refreshError: "",
     refreshing: false,
   };
@@ -121,17 +123,14 @@ export class HassleOperations {
     this.snapshot = { ...this.snapshot, ...patch };
     this.listeners.forEach((listener) => listener());
   }
-  newCreate = () => {
-    if (this.snapshot.create.writing) return;
-    this.update({ create: { id: crypto.randomUUID(), writing: false, error: "" } });
-  };
-  create = (schedule: components["schemas"]["HassleSchedule"]) => {
-    const slot = this.snapshot.create;
-    if (slot.writing) return false;
-    return this.submit(
-      slot.request ?? { location: this.location, action: "create", id: slot.id, schedule },
-    );
-  };
+  dismiss(token: number) {
+    const failed = this.snapshot.operations.find((op) => op.token === token);
+    if (failed?.status !== "failed" || failed.request.action !== "create") return;
+    if (failed.failureToast) dismissToast(failed.failureToast);
+    this.update({ operations: this.snapshot.operations.filter((op) => op !== failed) });
+  }
+  create = (schedule: components["schemas"]["HassleSchedule"]) =>
+    this.submit({ location: this.location, action: "create", id: crypto.randomUUID(), schedule });
   submit(request: HassleRequest, original?: HassleTask): boolean {
     if (
       this.client.isMutating({
@@ -144,16 +143,10 @@ export class HassleOperations {
       request.action === "create"
         ? `${request.schedule?.cadence === "hourly" ? "v2" : "task"}:${request.id.toLowerCase()}`
         : request.id;
-    if (
-      this.snapshot.operations.some(
-        (op) =>
-          op.rowId === rowId &&
-          op.blocked &&
-          !(op.status === "failed" && request.action === "create"),
-      )
-    )
+    const previous = this.snapshot.operations.find((op) => op.rowId === rowId);
+    if (previous?.blocked && !(previous.status === "failed" && request.action === "create"))
       return false;
-    if (request.action === "create" && this.snapshot.create.writing) return false;
+    if (previous?.failureToast) dismissToast(previous.failureToast);
     // Requests and witnesses are captured once; retries never acquire a newer revision.
     const captured = structuredClone(request);
     const operation: Operation = {
@@ -167,9 +160,6 @@ export class HassleOperations {
     };
     this.update({
       operations: [...this.snapshot.operations.filter((op) => op.rowId !== rowId), operation],
-      ...(request.action === "create"
-        ? { create: { id: request.id, request: captured, writing: true, error: "" } }
-        : {}),
     });
     const mutation = this.client.getMutationCache().build(this.client, {
       mutationKey: ["post", "/v1/hassles"],
@@ -190,19 +180,15 @@ export class HassleOperations {
   }
   private settle(operation: Operation, status: "acknowledged" | "failed", error = "") {
     if (!this.snapshot.operations.some((op) => op.token === operation.token)) return;
-    const slot = this.snapshot.create;
+    const title = operation.original?.title ?? operation.request.schedule?.title ?? "Reminder";
+    const failureToast =
+      status === "failed"
+        ? pushToast(`Calendar change unconfirmed for “${title}”: ${error}`, "fail")
+        : undefined;
     this.update({
       operations: this.snapshot.operations.map((op) =>
-        op.token === operation.token ? { ...op, status, error } : op,
+        op.token === operation.token ? { ...op, status, error, failureToast } : op,
       ),
-      ...(operation.request.action === "create" && slot.id === operation.request.id
-        ? {
-            create:
-              status === "acknowledged"
-                ? { id: crypto.randomUUID(), writing: false, error: "" }
-                : { ...slot, writing: false, error },
-          }
-        : {}),
     });
     this.refresh();
   }

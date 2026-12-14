@@ -23,10 +23,6 @@ export default function HassleInventory({
   const inventory = useQuery(store.options);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [removing, setRemoving] = useState<HassleTask | null>(null);
-  const createBusy =
-    disabled ||
-    state.create.writing ||
-    (inventory.isError && !inventory.data && !state.create.request);
   const busy = disabled || (inventory.isError && !inventory.data);
   const blocked = new Set(state.operations.filter((op) => op.blocked).map((op) => op.rowId));
   return (
@@ -36,26 +32,21 @@ export default function HassleInventory({
     >
       {/* Side by side needs two 40rem tracks and one gap: 83rem of the parent container. */}
       <div className="min-w-0">
-        <HassleForm
-          key={state.create.id}
-          initial={state.create.request?.schedule}
-          editing={false}
-          locked={!!state.create.request}
-          busy={createBusy}
-          error={state.create.error}
-          onSave={store.create}
-        />
-        {state.create.request && !state.create.writing ? (
-          <>
-            <p className="text-sm text-muted">
-              Changes may have partially applied. Refresh Calendar before starting a new reminder.
-            </p>
-            <Button onClick={store.newCreate}>Start a separate new hassle</Button>
-          </>
-        ) : null}
+        <HassleForm busy={busy} onSave={store.create} />
       </div>
       <section aria-label="Reminders" className="flex min-w-0 flex-col gap-3">
         {inventory.isError ? <InlineAlert>{errText(inventory.error)}</InlineAlert> : null}
+        {state.operations
+          .filter(
+            (op) =>
+              op.status === "writing" &&
+              (op.request.action === "done" || op.request.action === "delete"),
+          )
+          .map((op) => (
+            <p key={op.token} role="status" className="text-sm text-muted">
+              Removing {op.original?.title} from Calendar…
+            </p>
+          ))}
         {state.operations
           .filter((op) => op.status === "failed")
           .map((op) => (
@@ -66,6 +57,14 @@ export default function HassleInventory({
                   ? " Refresh required before using this reminder again."
                   : " Calendar refreshed; the write may have partially applied."}
               </InlineAlert>
+              {op.request.action === "create" ? (
+                <div className="flex gap-2">
+                  <Button disabled={disabled} onClick={() => store.submit(op.request)}>
+                    Retry add
+                  </Button>
+                  <Button onClick={() => store.dismiss(op.token)}>Dismiss</Button>
+                </div>
+              ) : null}
               {op.request.action === "edit" && op.original && op.request.schedule ? (
                 <Button
                   onClick={() =>
@@ -138,17 +137,15 @@ export default function HassleInventory({
             <HassleForm
               initial={editor.task.schedule ?? undefined}
               busy={busy || blocked.has(editor.task.id)}
-              error=""
               onClose={() => setEditor(null)}
               onSave={(schedule) => {
                 const task = editor.task;
-                if (
-                  store.submit(
-                    { location, action: "edit", id: task.id, revision: task.revision, schedule },
-                    task,
-                  )
-                )
-                  setEditor(null);
+                const submitted = store.submit(
+                  { location, action: "edit", id: task.id, revision: task.revision, schedule },
+                  task,
+                );
+                if (submitted) setEditor(null);
+                return submitted;
               }}
             />
           )}

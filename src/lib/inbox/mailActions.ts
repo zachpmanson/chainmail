@@ -22,7 +22,12 @@ function rememberMail(
     label,
     undo: async () => {
       try {
-        await fetchClient.POST("/v1/mail/undo", { body: { token } });
+        const undo = queryClient.getMutationCache().build(queryClient, {
+          mutationKey: ["post", "/v1/mail/undo"],
+          retry: false,
+          mutationFn: () => fetchClient.POST("/v1/mail/undo", { body: { token } }),
+        });
+        await undo.execute(undefined);
       } finally {
         staleAfterMail(queryClient);
       }
@@ -95,6 +100,7 @@ export function useMailAction({
 } = {}) {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: ["post", "/v1/mail"],
     mutationFn: (variables: { body: MailActionRequest }) =>
       undoableMail(
         async () => {
@@ -132,6 +138,7 @@ export function useReadAction({
 } = {}) {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: ["post", "/v1/read"],
     mutationFn: async (variables: { body: MarkReadRequest }) => {
       const { data } = await fetchClient.POST("/v1/read", {
         body: { ...variables.body, undoable: false },

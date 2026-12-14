@@ -117,11 +117,11 @@ it("submits hourly work-hours schedules, preserves a failed-create draft and edi
     schedule: { cadence: string; interval: number; workHours: boolean };
   };
   expect(first.schedule).toMatchObject({ cadence: "hourly", interval: 0.5, workHours: true });
-  expect(checkbox().checked).toBe(true);
+  expect(checkbox().checked).toBe(false);
   await click(button("Ended"));
   await click(button("Upcoming"));
   fixture.handle("/__hassles_fixture", "POST", { mode: "normal" });
-  await click(button("Add hassle"));
+  await click(button("Retry add"));
   expect(writes().at(-1)!.body).toEqual(first);
   expect(checkbox().checked).toBe(false);
   expect(document.querySelector("[data-hassle-heading] [data-hassle-work]")?.textContent).toBe(
@@ -442,8 +442,8 @@ it("keeps an uncertain create UUID for explicit retry and displays permission er
     .filter((r) => r.method === "POST" && r.path.endsWith("/v1/hassles"))
     .at(-1)!.body as { id: string };
   fixture.handle("/__hassles_fixture", "POST", { mode: "normal" });
-  expect(titleInput().value).toBe("Permission test");
-  await click(button("Add hassle"));
+  expect(titleInput().value).toBe("");
+  await click(button("Retry add"));
   const last = fixture.requests
     .filter((r) => r.method === "POST" && r.path.endsWith("/v1/hassles"))
     .at(-1)!.body as { id: string };
@@ -537,10 +537,10 @@ it("defaults to daily until Done and keeps the create draft/UUID through accessi
     button("Ended").id,
   );
   expect(document.body.textContent).toContain("No ended reminders in the last 30 days.");
-  expect(titleInput().value).toBe("Keep across tabs");
+  expect(document.body.textContent).toContain("Keep across tabs");
   await click(button("Upcoming"));
   fixture.handle("/__hassles_fixture", "POST", { mode: "normal" });
-  await click(button("Add hassle"));
+  await click(button("Retry add"));
   const retry = fixture.requests
     .filter((r) => r.method === "POST" && r.path.endsWith("/v1/hassles"))
     .at(-1)!.body as { id: string; schedule: { cadence: string; until: string } };
@@ -784,7 +784,7 @@ it("resolves presets at selection and keeps that payload and UUID on uncertain r
   vi.setSystemTime(new Date("2026-11-04T05:15:00Z"));
   await click(refresh());
   fixture.handle("/__hassles_fixture", "POST", { mode: "normal" });
-  await click(button("Add hassle"));
+  await click(button("Retry add"));
   expect(writes().at(-1)!.body).toEqual(first);
 });
 it("the header refresh reads only the selected inventory without a duplicate list button", async () => {
@@ -827,9 +827,9 @@ it("the header refresh reads only the selected inventory without a duplicate lis
   expect(Object.fromEntries(query)).toEqual(fixtureLocation);
   expect(mailRead).toHaveBeenCalledTimes(beforeMail);
   expect(otherRead).toHaveBeenCalledTimes(beforeOther);
-  expect(titleInput().value).toBe("Keep through refresh");
+  expect(document.body.textContent).toContain("Keep through refresh");
   fixture.handle("/__hassles_fixture", "POST", { mode: "normal" });
-  await click(button("Add hassle"));
+  await click(button("Retry add"));
   expect(writes().at(-1)!.body).toEqual(first);
   stopMail();
   stopOther();
@@ -958,8 +958,10 @@ it("keeps cached rows and Add usable through unrelated reads and writes", async 
   });
   await click(button("Add hassle"));
   expect(rowAction("Edit Existing reminder").disabled).toBe(false);
-  expect(titleInput().disabled).toBe(true);
-  expect(button("Saving…").disabled).toBe(true);
+  expect(document.activeElement).toBe(titleInput());
+  expect(titleInput().value).toBe("");
+  expect(button("Add hassle").disabled).toBe(false);
+  expect(document.body.textContent).toContain("Adding to Calendar…");
   await act(async () => {
     releaseWrite();
   });
@@ -1213,7 +1215,7 @@ it("retains acknowledged removal after failed GET; retry refresh never resends P
   expect(rowAction("Edit Remove me")).toBeNull();
 });
 
-it("persists a lost-response create's exact UUID/payload as Add across remount", async () => {
+it("keeps a lost-response create's exact UUID/payload separate from later input across remount", async () => {
   await choose();
   const response = deferred();
   delivery = async (_request, body) => {
@@ -1227,23 +1229,53 @@ it("persists a lost-response create's exact UUID/payload as Add across remount",
   const original = structuredClone(writes("create")[0]!.body);
   expect(rowAction("Edit Uncertain create").disabled).toBe(true);
   await navigateAwayAndBack();
-  expect(button("Saving…").disabled).toBe(true);
-  expect(titleInput().value).toBe("Uncertain create");
+  expect(rowAction("Edit Uncertain create").disabled).toBe(true);
+  expect(titleInput().value).toBe("");
   response.resolve();
   await settle();
   delivery = null;
   await navigateAwayAndBack();
   expect(addForm().textContent).not.toContain("Edit hassle");
-  expect(titleInput().value).toBe("Uncertain create");
-  expect(titleInput().disabled).toBe(true); // attempted payload is immutable
-  expect(button("Add hassle").disabled).toBe(false);
-  await click(button("Add hassle"));
+  await type(titleInput(), "My next reminder");
+  await click(button("Retry add"));
   expect(writes("create")).toHaveLength(2);
   expect(writes("create")[1]!.body).toEqual(original);
   expect([...document.querySelectorAll("h3")].map((el) => el.textContent)).toEqual([
     "Uncertain create",
   ]);
+  expect(titleInput().value).toBe("My next reminder");
+});
+
+it("accepts A and B before A settles, preserving C when A fails and retries", async () => {
+  await choose();
+  const gate = deferred();
+  delivery = async (_request, body) => {
+    if ((body.schedule as { title?: string })?.title === "A") {
+      await gate.promise;
+      throw new TypeError("Response lost");
+    }
+  };
+  await type(titleInput(), "A");
+  await act(async () => {
+    titleInput().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+  await settle();
   expect(titleInput().value).toBe("");
+  await add("B");
+  expect(rowAction("Edit A").disabled).toBe(true);
+  expect(rowAction("Edit B").disabled).toBe(false);
+  await type(titleInput(), "C");
+  gate.resolve();
+  await settle();
+  expect(
+    document.querySelector('[aria-label^="Dismiss: Calendar change unconfirmed"]'),
+  ).not.toBeNull();
+  expect(titleInput().value).toBe("C");
+  delivery = null;
+  await click(button("Retry add"));
+  expect(writes("create")[2]!.body).toEqual(writes("create")[0]!.body);
+  expect(document.querySelectorAll("h3")).toHaveLength(2);
+  expect(titleInput().value).toBe("C");
 });
 
 it("keeps an intermediate read from retiring a later settle or stranding earlier success", async () => {
@@ -1421,8 +1453,10 @@ it("offers an explicitly separate new create rather than changing an uncertain r
   fixture.handle("/__hassles_fixture", "POST", { mode: "read-only" });
   await add("Original failed draft");
   const original = writes("create")[0]!.body as { id: string; schedule: unknown };
-  expect(titleInput().disabled).toBe(true);
-  await click(button("Start a separate new hassle"));
+  await click(button("Dismiss"));
+  expect(document.querySelector('[aria-label="Reminders"]')!.textContent).not.toContain(
+    "Retry add",
+  );
   expect(titleInput().value).toBe("");
   expect(titleInput().disabled).toBe(false);
   fixture.handle("/__hassles_fixture", "POST", { mode: "normal" });

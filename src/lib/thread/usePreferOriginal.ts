@@ -53,8 +53,7 @@ export function usePreferOriginal() {
         );
       }
       pushToast(
-        `That reading style did not stick: ${errText(err)}. ` +
-          "Nothing was stored — choose again to retry.",
+        `Reading style change unconfirmed: ${errText(err)}. Check the refreshed thread before retrying.`,
         "fail",
       );
     },
