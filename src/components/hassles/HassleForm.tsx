@@ -18,21 +18,16 @@ import TextInput from "../ui/TextInput";
 
 export default function HassleForm({
   initial,
-  editing = !!initial,
-  locked = false,
   busy,
-  error,
   onSave,
   onClose,
 }: {
   initial?: HassleSchedule;
-  editing?: boolean;
-  locked?: boolean;
   busy: boolean;
-  error: string;
-  onSave: (schedule: HassleSchedule) => void;
+  onSave: (schedule: HassleSchedule) => boolean;
   onClose?: () => void;
 }) {
+  const editing = !!initial;
   const [schedule, setSchedule] = useState(initial ?? defaultSchedule);
   const [startPreset, setStartPreset] = useState<ReminderStartPreset | "custom">(
     initial ? "custom" : "hour",
@@ -61,7 +56,12 @@ export default function HassleForm({
               ? "Choose a repeat end date and time."
               : validateSchedule(clean);
           setValidation(problem ?? "");
-          if (!problem) onSave(clean);
+          if (problem || !onSave(clean) || editing) return;
+          setSchedule(defaultSchedule());
+          setStartPreset("hour");
+          setEndMode("done");
+          setPresetNow(new Date());
+          event.currentTarget.querySelector("textarea")?.focus();
         }}
       >
         <TextArea
@@ -70,13 +70,19 @@ export default function HassleForm({
           rows={4}
           required
           value={schedule.title}
-          disabled={busy || locked}
+          disabled={busy}
+          onKeyDown={(event) => {
+            if (editing || event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing)
+              return;
+            event.preventDefault();
+            if (!event.repeat) event.currentTarget.form?.requestSubmit();
+          }}
           onChange={(e) => change({ title: e.target.value })}
         />
         <FormField label="When · Melbourne" className="flex flex-col gap-1">
           <SelectInput
             value={startPreset}
-            disabled={busy || locked}
+            disabled={busy}
             onFocus={() => setPresetNow(new Date())}
             onPointerDown={() => setPresetNow(new Date())}
             onKeyDown={() => setPresetNow(new Date())}
@@ -99,7 +105,7 @@ export default function HassleForm({
               type="datetime-local"
               required
               value={schedule.start}
-              disabled={busy || locked}
+              disabled={busy}
               onChange={(e) => change({ start: e.target.value })}
             />
           </FormField>
@@ -109,7 +115,7 @@ export default function HassleForm({
             <SelectInput
               className="w-full min-w-0"
               value={schedule.cadence}
-              disabled={busy || locked}
+              disabled={busy}
               onChange={(e) => {
                 setEndMode("done");
                 change({
@@ -134,7 +140,7 @@ export default function HassleForm({
                 {schedule.cadence === "hourly" ? (
                   <SelectInput
                     className="min-w-14 flex-1"
-                    disabled={busy || locked}
+                    disabled={busy}
                     value={schedule.interval}
                     onChange={(e) => change({ interval: Number(e.target.value) })}
                   >
@@ -151,7 +157,7 @@ export default function HassleForm({
                     min={1}
                     max={999}
                     required
-                    disabled={busy || locked}
+                    disabled={busy}
                     value={schedule.interval}
                     onChange={(e) => change({ interval: Number(e.target.value) })}
                   />
@@ -167,7 +173,7 @@ export default function HassleForm({
               <SelectInput
                 className="w-full min-w-0"
                 value={endMode}
-                disabled={busy || locked}
+                disabled={busy}
                 onChange={(e) => {
                   setEndMode(e.target.value);
                   if (e.target.value === "done") change({ until: "" });
@@ -185,7 +191,7 @@ export default function HassleForm({
               type="datetime-local"
               required
               value={schedule.until}
-              disabled={busy || locked}
+              disabled={busy}
               onChange={(e) => change({ until: e.target.value })}
             />
           </FormField>
@@ -193,12 +199,12 @@ export default function HassleForm({
         <CheckboxRow
           className="flex items-center gap-2 text-sm"
           checked={schedule.workHours ?? false}
-          disabled={busy || locked}
+          disabled={busy}
           onChange={(e) => change({ workHours: e.target.checked })}
         >
           Work hours only
         </CheckboxRow>
-        {validation || error ? <InlineAlert>{validation || error}</InlineAlert> : null}
+        {validation ? <InlineAlert>{validation}</InlineAlert> : null}
         <div className="flex justify-end gap-2">
           {onClose ? (
             <Button type="button" disabled={busy} onClick={onClose}>

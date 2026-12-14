@@ -1,8 +1,6 @@
 import type { ServiceStatus, StatusResponse } from "../../lib/api/api";
 import { when } from "../../lib/ui/stamp";
 import SettingsSection from "./SettingsSection";
-import InlineAlert from "../ui/InlineAlert";
-import { errText } from "../../lib/ui/errText";
 
 /** A service's reported state and detail, as one settings-list row. */
 function ServiceRow({ svc }: { svc: ServiceStatus }) {
@@ -57,7 +55,6 @@ export default function SettingsServices({
       title="Connected services"
       description={`Run corpus status to refresh.${status.data?.checkedAt ? ` Last checked ${when(status.data.checkedAt)}.` : " Nothing measured yet."}`}
     >
-      {status.isError ? <InlineAlert compact>{errText(status.error)}</InlineAlert> : null}
       <ul className="mt-3 list-none border-t border-line p-0">
         {status.isPending ? (
           <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2 text-xs text-muted">
@@ -65,7 +62,7 @@ export default function SettingsServices({
           </li>
         ) : status.data?.services.length ? (
           status.data.services.map((svc) => <ServiceRow key={svc.id} svc={svc} />)
-        ) : (
+        ) : status.isError ? null : (
           <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2 text-xs text-muted">
             No services reported.
           </li>

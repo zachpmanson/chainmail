@@ -13,7 +13,6 @@ import { useLastDescription } from "../../lib/inbox/lists";
 import ThreadPane from "../thread/ThreadPane";
 import CompactThreadRow from "./CompactThreadRow";
 import FullThreadRow from "./FullThreadRow";
-import Failure from "../thread/Failure";
 import { type PreviewableThread } from "../thread/ThreadShared";
 import SplitPane from "./SplitPane";
 import ThreadListHeader from "./ThreadListHeader";
@@ -103,7 +102,9 @@ function FolderInbox({ folder }: { folder: ReturnType<typeof useFolder> }) {
 
   return (
     <div className="wrap mx-0 w-full max-w-none p-0 min-[60rem]:flex min-[60rem]:min-h-0 min-[60rem]:flex-auto min-[60rem]:flex-col">
-      {inbox.isError && !inbox.data ? <Failure error={inbox.error} /> : null}
+      {inbox.isError && !inbox.data ? (
+        <Button onClick={() => void inbox.refetch()}>Retry inbox</Button>
+      ) : null}
       {!inbox.isPending && !inbox.isError && rows.length === 0 ? (
         <p className="mt-2 flex-[1_1_100%] text-xs text-muted">
           {label ? (
@@ -162,7 +163,6 @@ function FolderInbox({ folder }: { folder: ReturnType<typeof useFolder> }) {
               ) : null}
               {inbox.isFetchNextPageError ? (
                 <>
-                  <Failure error={inbox.error} />
                   <Button
                     type="button"
                     className="mx-auto mt-3 block rounded-full px-4 py-1.5 text-xs text-muted hover:border-accent hover:text-accent"

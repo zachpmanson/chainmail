@@ -1,7 +1,5 @@
 import type { Stats } from "../../lib/api/api";
 import SettingsSection from "./SettingsSection";
-import InlineAlert from "../ui/InlineAlert";
-import { errText } from "../../lib/ui/errText";
 
 function CorpusStats({ stats }: { stats: Stats }) {
   const rows: [string, string][] = [
@@ -43,11 +41,9 @@ export default function SettingsCorpus({
       title="Corpus"
       description="A snapshot of the mail and identities currently stored."
     >
-      {stats.isError ? (
-        <InlineAlert compact>{errText(stats.error)}</InlineAlert>
-      ) : stats.data ? (
+      {stats.data ? (
         <CorpusStats stats={stats.data} />
-      ) : (
+      ) : stats.isError ? null : (
         <p className="mt-3 mb-0 text-xs/normal text-muted">Reading the corpus…</p>
       )}
     </SettingsSection>

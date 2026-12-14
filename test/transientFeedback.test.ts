@@ -156,8 +156,10 @@ it("toasts each actual person edit success before readback, without a layout rec
     person().onEdit({ displayName: "Updated" });
   });
   await settle();
-  expect(notes()).toEqual([]);
-  expect(text()).toContain("Edit refused");
+  expect(notes()).toEqual([
+    expect.objectContaining({ kind: "fail", text: expect.stringContaining("Edit refused") }),
+  ]);
+  expect(text()).not.toContain("Edit refused");
 });
 
 it.each(["New org", "", null])(
@@ -212,12 +214,14 @@ it.each(["New org", "", null])(
     });
     await settle();
     await click(label);
-    expect(notes()).toEqual([]);
-    expect(text()).toContain("Rule refused");
+    expect(notes()).toEqual([
+      expect.objectContaining({ kind: "fail", text: expect.stringContaining("Rule refused") }),
+    ]);
+    expect(text()).not.toContain("Rule refused");
   },
 );
 
-it("toasts actual partial merge completions, retaining inline counts/errors and progress without stale receipts", async () => {
+it("reports partial merge counts and the refusal in a single snackbar, not a success receipt", async () => {
   await mount(OpsMerges);
   const first = deferred();
   const normal = handle;
@@ -238,8 +242,14 @@ it("toasts actual partial merge completions, retaining inline counts/errors and 
     first.resolve(json({}));
   });
   await settle();
-  expect(notes()).toEqual([{ id: expect.any(Number), text: "merged 1 pair", kind: "note" }]);
-  expect(text()).toContain("1 of 2 merged, then folding #30 into #10 was refused: Plan changed");
+  expect(notes()).toEqual([
+    {
+      id: expect.any(Number),
+      text: "1 of 2 merged. Could not confirm #30 into #10: Plan changed",
+      kind: "fail",
+    },
+  ]);
+  expect(text()).not.toContain("Plan changed");
   expect(text()).not.toContain("plan below is the current one");
   const id = notes()[0]!.id;
   handle = normal;
@@ -264,8 +274,10 @@ it("toasts actual partial merge completions, retaining inline counts/errors and 
   });
   await click("merge 1 selected");
   await click("merge this pair");
-  expect(notes()).toEqual([]);
-  expect(text()).toContain("0 of 1 merged");
+  expect(notes()).toEqual([
+    expect.objectContaining({ kind: "fail", text: expect.stringContaining("0 of 1 merged") }),
+  ]);
+  expect(text()).not.toContain("Refused again");
 });
 
 it("does not toast an empty merge run", async () => {

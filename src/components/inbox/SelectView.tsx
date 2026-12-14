@@ -10,7 +10,6 @@ import ThreadPane from "../thread/ThreadPane";
 import CompactThreadRow from "./CompactThreadRow";
 import FullThreadRow from "./FullThreadRow";
 import RankMeta from "./RankMeta";
-import Failure from "../thread/Failure";
 import { type PreviewableThread } from "../thread/ThreadShared";
 import SplitPane from "./SplitPane";
 import ThreadListHeader from "./ThreadListHeader";
@@ -79,7 +78,6 @@ export default function SelectView() {
 
   return (
     <div className="wrap mx-0 w-full max-w-none p-0 min-[60rem]:flex min-[60rem]:min-h-0 min-[60rem]:flex-auto min-[60rem]:flex-col">
-      {results.isError ? <Failure error={results.error} /> : null}
       {results.isFetching ? (
         <p className="mt-2 flex-[1_1_100%] text-xs text-muted">Searching…</p>
       ) : null}

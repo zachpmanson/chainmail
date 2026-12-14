@@ -10,12 +10,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { $api, type CorpusEntry, type SendResponse } from "../../lib/api/api";
 import { useAccountId } from "../../lib/inbox/useAccountId";
 import { staleAfterMail } from "../../lib/inbox/mailActions";
-import { errText } from "../../lib/ui/errText";
 import useOwnToast from "../../lib/ui/useOwnToast";
 import ComposerFields from "./ComposerFields";
 import DraftReadError from "./DraftReadError";
 import { parseAddressHeader, type Draft } from "./Draft";
-import { refusal } from "../inbox/MailVerbs";
 import CheckboxRow from "../ui/CheckboxRow";
 import Button from "../ui/Button";
 import InlineAlert from "../ui/InlineAlert";
@@ -203,7 +201,7 @@ export default function ReplyBox({
   ownership.enter(JSON.stringify([answer.extId, displayedAccountId]), Boolean(authored));
   const { to, cc } = recipients;
   const restoreRecipients = recipients.restore;
-  const { busy, busyRef, operationRevision, error, clearError, run } = useBusyTask();
+  const { busy, busyRef, operationRevision, run } = useBusyTask();
   const send = $api.useMutation("post", "/v1/send");
   // The box isn't remounted between threads, so its toast goes when the thread changes.
   const say = useOwnToast(thread.rootExtId);
@@ -416,9 +414,7 @@ export default function ReplyBox({
           if (generation !== saveGeneration.current) return;
           // Cancel work already queued behind this failed write, before React renders the error.
           saveGeneration.current++;
-          setDraftSaveError(
-            `${errText(error)} Autosave stopped; check Gmail before resuming this draft.`,
-          );
+          setDraftSaveError("Autosave stopped; check Gmail before resuming this draft.");
         })
         .finally(() => {
           pendingWrites.current--;
@@ -456,16 +452,13 @@ export default function ReplyBox({
   const review = () =>
     scopePendingRef.current || selected.blocked
       ? Promise.resolve()
-      : run(
-          async () => {
-            const reviewed = reviewInput.capture();
-            const plan = await send.mutateAsync({ body: { ...reviewed.input, confirm: false } });
-            if (!reviewInput.isCurrent(reviewed)) return;
-            dispatch({ type: "planned", plan, reviewed });
-            recipients.adopt(plan);
-          },
-          (e) => refusal(e, "-send-mail", "Preparing the reply"),
-        );
+      : run(async () => {
+          const reviewed = reviewInput.capture();
+          const plan = await send.mutateAsync({ body: { ...reviewed.input, confirm: false } });
+          if (!reviewInput.isCurrent(reviewed)) return;
+          dispatch({ type: "planned", plan, reviewed });
+          recipients.adopt(plan);
+        });
 
   // The server files the sent message into the corpus in the same request, so the
   // thread is re-read rather than drawn optimistically.
@@ -540,12 +533,9 @@ export default function ReplyBox({
             : `Answered ${words.who || "the sender"} — sent, and filed in the trail below.`,
         );
       },
-      (e) => {
+      () => {
         // Only a send attempt has an uncertain delivery outcome; preflight failures sent nothing.
         if (sending) dispatch({ type: "sendFailed" });
-        return sending
-          ? refusal(e, "-send-mail", "Sending the reply")
-          : refusal(e, "-draft-mail", "Checking the Gmail reply draft");
       },
     );
     staleAfterMail(queryClient);
@@ -574,7 +564,7 @@ export default function ReplyBox({
       dispatch({ type: "sent" });
       recipients.untouch();
       await queryClient.invalidateQueries({ queryKey: ["get", "/v1/drafts"] });
-    }, errText);
+    });
   }
 
   function stopEditing() {
@@ -589,27 +579,14 @@ export default function ReplyBox({
       dispatch({ type: "html", html: true });
       onAll(true);
       recipients.untouch();
-      clearError();
       onStop();
     });
   }
 
-  const errorAlert =
-    error && !scopePending ? (
-      <InlineAlert>
-        {error}
-        {sendFailed ? " Check Gmail before attempting to send again." : ""}
-      </InlineAlert>
-    ) : null;
-
   return (
     <div className="mt-4 mb-1 rounded-lg border border-line bg-card px-3 py-2" ref={host}>
       {!scopePending && drafts.isError ? (
-        <DraftReadError
-          error={drafts.error}
-          retrying={drafts.isFetching}
-          onRetry={() => void drafts.refetch()}
-        />
+        <DraftReadError retrying={drafts.isFetching} onRetry={() => void drafts.refetch()} />
       ) : null}
       {!scopePending && draftSaveError ? (
         <DraftSaveError error={draftSaveError} draft={recoveryDraft} />
@@ -630,7 +607,9 @@ export default function ReplyBox({
             >
               <ReplyPlan plan={step.plan} />
             </div>
-            {errorAlert}
+            {!scopePending && sendFailed ? (
+              <InlineAlert>Check Gmail before attempting to send again.</InlineAlert>
+            ) : null}
             <footer className="mt-2 flex flex-wrap items-center justify-end gap-2">
               <Button
                 variant="subtle"
@@ -640,7 +619,6 @@ export default function ReplyBox({
                 onClick={() => {
                   reviewInput.invalidate();
                   dispatch({ type: "edit" });
-                  clearError();
                 }}
               >
                 {busy ? "Working…" : "keep editing"}
@@ -662,7 +640,6 @@ export default function ReplyBox({
           </>
         ) : (
           <>
-            {errorAlert}
             <ComposerFields
               hideAudience={scopePending}
               mode={{

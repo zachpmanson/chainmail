@@ -2,9 +2,8 @@ import { useIsMutating } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { $api } from "../../lib/api/api";
 import { locationKey } from "../../lib/hassles/forms";
-import { errText } from "../../lib/ui/errText";
 import ButtonLink from "../ui/ButtonLink";
-import InlineAlert from "../ui/InlineAlert";
+import Button from "../ui/Button";
 import HassleInventory from "./HassleInventory";
 
 export default function HasslesView() {
@@ -43,7 +42,9 @@ export default function HasslesView() {
       aria-label="Hassles"
       className="@container mx-auto box-border flex w-full max-w-[125rem] flex-col gap-4 px-4 py-5"
     >
-      {config.isError ? <InlineAlert>{errText(config.error)}</InlineAlert> : null}
+      {config.isError ? (
+        <Button onClick={() => void config.refetch()}>Retry calendar settings</Button>
+      ) : null}
       {config.isPending ? <p>Reading reminder settings…</p> : null}
       {config.data && !config.data.enabled ? (
         <p>Hassles is disabled. Calendar access must be enabled by the operator.</p>

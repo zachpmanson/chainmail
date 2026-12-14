@@ -50,8 +50,6 @@ type MergeRun = {
   selected: Set<number>;
   // Hides merged pairs until the plan refetch, which drops them, lands.
   applied: Set<number>;
-  error: string | null;
-  last: string | null;
 };
 
 type MergeRunAction =
@@ -62,7 +60,7 @@ type MergeRunAction =
   | { type: "start" }
   | { type: "progress"; progress: string }
   | { type: "merged"; dropId: number }
-  | { type: "finish"; merged: number; error: string | null };
+  | { type: "finish" };
 
 function mergeRunReducer(state: MergeRun, action: MergeRunAction): MergeRun {
   switch (action.type) {
@@ -75,11 +73,11 @@ function mergeRunReducer(state: MergeRun, action: MergeRunAction): MergeRun {
     case "pickAll":
       return { ...state, selected: new Set(action.dropIds) };
     case "confirm":
-      return { ...state, phase: { kind: "confirming" }, error: null };
+      return { ...state, phase: { kind: "confirming" } };
     case "cancel":
       return { ...state, phase: { kind: "picking" } };
     case "start":
-      return { ...state, phase: { kind: "merging", progress: null }, error: null };
+      return { ...state, phase: { kind: "merging", progress: null } };
     case "progress":
       return { ...state, phase: { kind: "merging", progress: action.progress } };
     case "merged":
@@ -89,13 +87,6 @@ function mergeRunReducer(state: MergeRun, action: MergeRunAction): MergeRun {
         ...state,
         phase: { kind: "picking" },
         selected: new Set(),
-        error: action.error ?? state.error,
-        last:
-          action.merged === 0
-            ? state.last
-            : action.merged === 1
-              ? "merged 1 pair"
-              : `merged ${action.merged} pairs`,
       };
   }
 }
@@ -109,8 +100,6 @@ export function useMergeRun(planned: OpsMerge[] | undefined) {
     phase: { kind: "picking" },
     selected: new Set<number>(),
     applied: new Set<number>(),
-    error: null,
-    last: null,
   });
   const { selected, applied } = state;
 
@@ -136,15 +125,13 @@ export function useMergeRun(planned: OpsMerge[] | undefined) {
       (dropId) => dispatch({ type: "merged", dropId }),
     );
     const refusal = result.refusal;
-    dispatch({
-      type: "finish",
-      merged: result.merged,
-      error: refusal
-        ? `${result.merged} of ${result.total} merged, then folding #${refusal.target.dropId} into #${refusal.target.keepId} ` +
-          `was refused: ${errText(refusal.error)}`
-        : null,
-    });
-    if (result.merged > 0)
+    dispatch({ type: "finish" });
+    if (refusal)
+      say(
+        `${result.merged} of ${result.total} merged. Could not confirm #${refusal.target.dropId} into #${refusal.target.keepId}: ${errText(refusal.error)}`,
+        "fail",
+      );
+    else if (result.merged > 0)
       say(result.merged === 1 ? "merged 1 pair" : `merged ${result.merged} pairs`);
     await invalidateOpsPlan(qc);
   }
@@ -153,8 +140,6 @@ export function useMergeRun(planned: OpsMerge[] | undefined) {
     phase: state.phase,
     busy: state.phase.kind === "merging",
     selected,
-    error: state.error,
-    last: state.last,
     merges,
     applicable,
     chosen,

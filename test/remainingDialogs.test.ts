@@ -150,7 +150,7 @@ it("Braid focuses the title, keeps build/settings/query semantics, and retains t
   build.error = new Error("Synthetic build failure");
   await click(button("Braid Threads"));
   expect(dialog()!.querySelector("input")!.value).toBe("  My braid  ");
-  expect(dialog()!.textContent).toContain("Synthetic build failure");
+  expect(dialog()!.textContent).not.toContain("Synthetic build failure");
   expect(button("Braid").disabled).toBe(false);
 });
 

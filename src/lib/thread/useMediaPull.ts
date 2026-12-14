@@ -18,38 +18,35 @@ export function useMediaPull({
   onPulled?: (data: MediaPull) => Promise<unknown> | void;
 }): {
   pulling: string | null;
-  pullNote: string | null;
   pull: (extId: string) => void;
 } {
   const queryClient = useQueryClient();
   // One pull at a time; the other buttons are held while one is out.
   const [pulling, setPulling] = useState<string | null>(null);
-  const [pullNote, setPullNote] = useState<string | null>(null);
 
   const mutation = $api.useMutation("post", "/v1/media/pull", {
     onSuccess: (data) => {
       pushToast(`Attachments: ${pullSummary(data)}`, "note", SAID_MS);
-      setPullNote(null);
       const after = onPulled ? onPulled(data) : invalidateChains(queryClient);
       void Promise.resolve(after).finally(() => setPulling(null));
     },
     onError: (e) => {
       setPulling(null);
-      setPullNote(
+      pushToast(
         e instanceof ApiError && e.status === 403
           ? "This host cannot fetch files (it was started without -media)."
-          : `Fetching the files failed: ${errText(e)}. Nothing was stored — press again to retry.`,
+          : `Attachment fetch unconfirmed: ${errText(e)}. Check the files before retrying.`,
+        "fail",
       );
     },
   });
 
   const pull = (extId: string) => {
     setPulling(extId);
-    setPullNote(null);
     mutation.mutate({
       body: { entry: extId, ...(name ? { name } : {}), ...(accountId ? { accountId } : {}) },
     });
   };
 
-  return { pulling, pullNote, pull };
+  return { pulling, pull };
 }

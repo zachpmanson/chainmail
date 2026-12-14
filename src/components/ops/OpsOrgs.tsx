@@ -3,7 +3,6 @@ import { useState } from "react";
 import { $api } from "../../lib/api/api";
 import Button from "../ui/Button";
 import TextInput from "../ui/TextInput";
-import InlineAlert from "../ui/InlineAlert";
 import Consequence from "./Consequence";
 import RuleRow, { type Draft } from "./RuleRow";
 import { errText } from "../../lib/ui/errText";
@@ -21,22 +20,18 @@ export default function OpsOrgs() {
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [newDomain, setNewDomain] = useState("");
   const [newOrg, setNewOrg] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const say = useOwnToast();
 
   const preview = $api.useMutation("post", "/v1/ops/orgs/preview");
-  const save = $api.useMutation("post", "/v1/ops/orgs", {
-    onError: (e) => setError(errText(e)),
-  });
+  const save = $api.useMutation("post", "/v1/ops/orgs");
 
   async function pick(next: Draft) {
-    setError(null);
     setPhase({ kind: "previewing", draft: next });
     try {
       await preview.mutateAsync({ body: { domain: next.domain, org: next.org ?? undefined } });
       setPhase({ kind: "confirming", draft: next });
     } catch (e) {
-      setError(errText(e));
+      say(`Previewing ${next.domain}: ${errText(e)}`, "fail");
       setPhase({ kind: "idle" });
     }
   }
@@ -54,12 +49,12 @@ export default function OpsOrgs() {
             ? `${d.domain} is not an organisation`
             : `${d.domain} is drawn as ${d.org}`,
       );
-    } catch {
-      // The mutation's error is already on screen.
+      setNewDomain("");
+      setNewOrg("");
+    } catch (error) {
+      say(`Saving ${d.domain}: ${errText(error)}`, "fail");
     }
     setPhase({ kind: "idle" });
-    setNewDomain("");
-    setNewOrg("");
     await qc.invalidateQueries({ queryKey: ["get", "/v1/ops/orgs"] });
   }
 
@@ -74,7 +69,6 @@ export default function OpsOrgs() {
         domain; where that reads wrong, write the name here — two domains with one name are one
         organisation, and a domain you leave empty is nobody's.
       </p>
-      {error ? <InlineAlert>{error}</InlineAlert> : null}
 
       {draft ? (
         <div className="mt-2 mb-0.5 rounded-md border border-line bg-quote p-2 text-xs/normal text-fg">

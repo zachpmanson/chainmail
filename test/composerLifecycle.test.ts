@@ -11,7 +11,14 @@ import ComposeForm from "../src/components/compose/ComposeForm";
 import ComposerFields from "../src/components/compose/ComposerFields";
 import { makeQueryClient } from "../src/lib/api/queryClient";
 import type { CorpusEntry } from "../src/lib/api/api";
-import { clearToasts, pushToast, SAID_MS, useToasts, type Toast } from "../src/lib/ui/toasts";
+import {
+  clearToasts,
+  dismissToast,
+  pushToast,
+  SAID_MS,
+  useToasts,
+  type Toast,
+} from "../src/lib/ui/toasts";
 
 const selectionFixture = vi.hoisted(() => ({ current: null as DraftCoordinator | null }));
 vi.mock("../src/components/compose/DraftSelectionContext", async (original) => ({
@@ -286,7 +293,10 @@ it.each([true, false])(
     expect(visibleText()).toContain("Autosave is paused");
     expectNotSaved();
     expect(visibleText()).toContain("Copy your text before leaving");
-    expect(visibleText()).toContain("Draft decoding failed");
+    expect(visibleText()).not.toContain("Draft decoding failed");
+    expect(
+      notifications().some((t) => t.kind === "fail" && t.text.includes("Draft decoding failed")),
+    ).toBe(true);
     expect(requests.filter((request) => request.method !== "GET")).toEqual([]);
     expect(reply ? fields().draft.body : form().draft.body).toBe("Keep these unsaved words");
     unavailable = false;
@@ -416,6 +426,10 @@ describe("quiet autosave lifecycle", () => {
       expect(visibleText()).toContain("Autosave stopped; check Gmail");
       expect(notifications()).toEqual([
         { id: failureId, text: "Unrelated send failed", kind: "fail" },
+        expect.objectContaining({
+          kind: "fail",
+          text: expect.stringContaining("Saving draft: unconfirmed"),
+        }),
       ]);
     },
   );
@@ -1074,7 +1088,10 @@ describe("reply draft send safety", () => {
       await click("send this reply");
       expect(requests.filter((r) => r.body.confirm === true)).toEqual([]);
       expect(requests.filter((r) => r.method === "DELETE")).toEqual([]);
-      expect(visibleText()).toContain("edit it in Gmail");
+      expect(
+        notifications().filter((t) => t.kind === "fail" && t.text.includes("edit it in Gmail")),
+      ).toHaveLength(1);
+      expect(visibleText()).not.toContain("edit it in Gmail");
       expect(visibleText()).not.toContain("Check Gmail before attempting to send again.");
     },
   );
@@ -1323,13 +1340,17 @@ it.each([true, false])(
         void form().onSubmit({ preventDefault() {} } as never);
       });
     await settle();
-    expect(visibleText()).toContain("Synthetic preview refused");
+    expect(visibleText()).not.toContain("Synthetic preview refused");
+    const failure = notifications().find(
+      (t) => t.kind === "fail" && t.text.includes("Synthetic preview refused"),
+    );
+    expect(failure?.text).toContain("Previewing");
     await editWords(reply, "Genuinely saved after preview failure");
     await autosave();
     expect(draftWrites()).toHaveLength(1);
     expect(draftWrites()[0]!.body.body).toBe("Genuinely saved after preview failure");
     expectNotSaved();
-    expect(visibleText()).toContain("Synthetic preview refused");
+    expect(notifications()).toContainEqual(failure);
   },
 );
 
@@ -1392,6 +1413,8 @@ it.each([true, false])(
     await editWords(reply, "Latest unsaved words");
     const count = draftWrites().length;
     expect(copy).not.toHaveBeenCalled();
+    expect(notifications()[0]?.kind).toBe("fail");
+    await act(async () => dismissToast(notifications()[0]!.id));
     await click("Copy draft text");
     expect(notifications().map((toast) => [toast.text, toast.kind])).toEqual([
       ["Could not copy draft text", "fail"],

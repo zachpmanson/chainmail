@@ -4,7 +4,6 @@ import { $api, type PersonSummary } from "../../lib/api/api";
 import { invalidateOpsPlan } from "../../lib/api/queryKeys";
 import FormField from "../ui/FormField";
 import TextInput from "../ui/TextInput";
-import InlineAlert from "../ui/InlineAlert";
 import PersonRow from "./PersonRow";
 import { errText } from "../../lib/ui/errText";
 import useOwnToast from "../../lib/ui/useOwnToast";
@@ -21,7 +20,6 @@ export default function OpsPeople() {
   const save = $api.useMutation("post", "/v1/people/{personId}");
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const say = useOwnToast();
 
   const all = people.data?.people;
@@ -37,7 +35,6 @@ export default function OpsPeople() {
     name: string,
     change: { displayName?: string; addIdentities?: string[]; removeIdentities?: string[] },
   ) {
-    setError(null);
     setBusy(true);
     try {
       await save.mutateAsync({ params: { path: { personId: id } }, body: change });
@@ -49,7 +46,7 @@ export default function OpsPeople() {
             : `${change.removeIdentities?.join(", ")} is no longer #${id}'s`,
       );
     } catch (e) {
-      setError(`${name}: ${errText(e)}`);
+      say(`${name}: ${errText(e)}`, "fail");
     }
     setBusy(false);
     await qc.invalidateQueries({ queryKey: ["get", "/v1/people"] });
@@ -64,7 +61,6 @@ export default function OpsPeople() {
         person appears — in the list, in a thread, in the person field of the search. Two rows that
         are one human are one row after a merge, and that is the plan below, where the evidence is.
       </p>
-      {error ? <InlineAlert>{error}</InlineAlert> : null}
       <FormField className="my-2 mb-1 flex items-center gap-1.5 text-xs" label="Find a person">
         <TextInput
           className="mr-0 min-w-0 flex-[0_1_18rem] px-1.5 py-1 text-xs"

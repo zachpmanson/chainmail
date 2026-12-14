@@ -2,8 +2,6 @@ import { useState } from "react";
 import { IconRefresh } from "@tabler/icons-react";
 import { useIsFetching, useIsMutating, useQueryClient } from "@tanstack/react-query";
 import { $api } from "../../lib/api/api";
-import { errText } from "../../lib/ui/errText";
-import { pushToast } from "../../lib/ui/toasts";
 import IconButton from "../ui/IconButton";
 
 export default function NavHasslesRefresh() {
@@ -36,8 +34,8 @@ export default function NavHasslesRefresh() {
           { cancelRefetch: false, throwOnError: true },
         );
       }
-    } catch (error) {
-      pushToast(`Refreshing hassles failed: ${errText(error)}`, "fail");
+    } catch {
+      // QueryCache reports the failed read once, including manual refreshes.
     } finally {
       setBusy(false);
     }

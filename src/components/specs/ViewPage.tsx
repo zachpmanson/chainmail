@@ -19,7 +19,7 @@ export default function ViewPage() {
 
   // Sends the page name so the server rebuilds and saves the page itself; the bytes
   // then land even if this browser navigates away mid-request.
-  const { pulling, pullNote, pull } = useMediaPull({
+  const { pulling, pull } = useMediaPull({
     name,
     onPulled: (data) => {
       if (data.spec) return adopt(data.spec, data.report);
@@ -29,11 +29,11 @@ export default function ViewPage() {
     },
   });
 
-  if (fetched.isError)
+  if (fetched.isError && !spec)
     return (
       <div className="mx-auto max-w-[76rem] px-5 pt-7 pb-14">
         <p className="p-8 text-muted">
-          No saved page named <strong>{name}</strong> — build one from a <Link to="/">search</Link>.
+          <Link to="/">Back to search</Link>
         </p>
       </div>
     );
@@ -41,14 +41,6 @@ export default function ViewPage() {
 
   return (
     <>
-      {pullNote && (
-        <p
-          className="mt-0 mb-3 rounded-md border border-l-3 border-accent bg-card px-3 py-2 text-sm text-fg"
-          role="status"
-        >
-          {pullNote}
-        </p>
-      )}
       <Rendered
         spec={spec}
         onRefresh={reslurp}

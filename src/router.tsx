@@ -21,6 +21,7 @@ import NotFound from "./components/NotFound";
 import { validateOpsTab } from "./lib/ops/opsTabs";
 import DeployStamp from "./components/navigation/DeployStamp";
 import ToastHost from "./components/ui/ToastHost";
+import WriteStatus from "./components/ui/WriteStatus";
 import NavUndo from "./components/navigation/NavUndo";
 import NavRefresh from "./components/navigation/NavRefresh";
 import NavHasslesRefresh from "./components/navigation/NavHasslesRefresh";
@@ -192,7 +193,9 @@ function RootLayout() {
       <ComposeProvider composing={composing} closeCompose={closeCompose}>
         <Outlet />
       </ComposeProvider>
-      <ToastHost />
+      <ToastHost>
+        <WriteStatus />
+      </ToastHost>
     </>
   );
 }

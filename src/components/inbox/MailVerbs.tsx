@@ -35,7 +35,9 @@ export const VERBS: Record<string, string> = {
 
 /** A 403 means the host lacks this write's flag (see cmd/server); name the flag. */
 export function refusal(e: unknown, flag: string, what: string): string {
-  return e instanceof ApiError && e.status === 403
+  if (!(e instanceof ApiError) || e.status >= 500)
+    return `${what} unconfirmed. Check the mailbox before trying again.`;
+  return e.status === 403
     ? `This host cannot change the mailbox: it was started without ${flag}.`
     : `${what} failed: ${errText(e)}`;
 }

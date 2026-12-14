@@ -122,11 +122,19 @@ the shared `focus-visible:outline-accent` ring.
 
 ### Feedback
 
+Use [immediate intent](https://romshark.github.io/ux-immediate-intent/) for HTTP mutations. Show the
+request immediately, not an assumed success: *Adding…*, *Archiving…*, *Sending…* until acknowledged.
+Keep unrelated controls usable. A queued write is still pending. If a response is lost, report the
+outcome as unconfirmed; never blindly resend mail. Reconcile only the affected change and preserve
+newer input. Test with slow, failed and out-of-order responses, including navigation while pending.
+
 Transient, non-actionable feedback (saved, copied, completed, operation progress) uses the existing
 toast store and `ToastHost`, not inline confirmations or conditional status rows that shift layout.
 Use existing busy controls rather than redundant progress rows. Success notes use
-the normal five-second expiry and remain dismissible. Persistent actionable errors/refusals and
-loading content stay in place; they are not temporary feedback.
+the normal five-second expiry and remain dismissible. Report HTTP errors once in a dismissible
+bottom-right failure snackbar, not an inline error banner. Keep recovery actions, safety constraints
+(e.g. paused autosave or uncertain delivery), field validation and loading content in context. Dismissing
+the snackbar must not destroy drafts, enable an unsafe send or remove retry controls.
 
 ### Components
 

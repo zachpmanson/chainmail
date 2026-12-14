@@ -10,7 +10,6 @@ import { useAccountId } from "../../lib/inbox/useAccountId";
 import { useMailAction } from "../../lib/inbox/mailActions";
 import { useBuildPage } from "../../lib/inbox/build";
 import useOwnToast from "../../lib/ui/useOwnToast";
-import Failure from "../thread/Failure";
 import ArchiveGlyph from "./ArchiveGlyph";
 import MoveFolder from "./MoveFolder";
 import TrashGlyph from "./TrashGlyph";
@@ -134,7 +133,6 @@ export default function ActionBar({
           title={title}
           onTitle={setTitle}
           busy={build.isPending}
-          error={build.isError ? build.error : null}
           onClose={() => setBraiding(false)}
           onBraid={() => start({ chains: chosen, title, me: settings.data?.me ?? [], queries })}
         />
@@ -150,7 +148,6 @@ function BraidDialog({
   title,
   onTitle,
   busy,
-  error,
   onBraid,
   onClose,
 }: {
@@ -158,7 +155,6 @@ function BraidDialog({
   title: string;
   onTitle: (t: string) => void;
   busy: boolean;
-  error: unknown;
   onBraid: () => void;
   onClose: () => void;
 }) {
@@ -212,7 +208,6 @@ function BraidDialog({
       <p className="mx-3 my-2 flex-[1_1_100%] text-xs text-muted">
         Left empty, the page is titled with the earliest thread's subject.
       </p>
-      {error ? <Failure error={error} className="mx-3 mt-2 mb-3" /> : null}
     </DialogShell>
   );
 }

@@ -1,4 +1,6 @@
 import Checkbox from "../ui/Checkbox";
+import { pushToast } from "../../lib/ui/toasts";
+import { refusal } from "./MailVerbs";
 import { type ReactNode } from "react";
 import { type ChainHit } from "../../lib/api/api";
 import { useReadAction } from "../../lib/inbox/mailActions";
@@ -42,7 +44,9 @@ export default function ThreadRow({
   const subject = subjectOf(thread);
   // Double-click toggles read optimistically (see lib/inbox/lists) and rolls back on refusal.
   // No toggle when the caller doesn't know the unread count: there's no state to invert.
-  const toggle = useReadAction();
+  const toggle = useReadAction({
+    onError: (error) => pushToast(refusal(error, "-mark-read", "Marking"), "fail"),
+  });
   const flip = thread.unread === undefined ? null : thread.unread === 0;
   // Opening is idempotent, so the double-click's first click has nothing to undo.
   const press = () => {
@@ -93,6 +97,9 @@ export default function ThreadRow({
         }
       >
         {children}
+        {toggle.isPending ? (
+          <span className="text-xs text-muted">Updating read status…</span>
+        ) : null}
       </button>
       {aside}
       <label

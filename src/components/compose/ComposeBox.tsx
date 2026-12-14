@@ -8,7 +8,6 @@ import { useEffect, useMemo, useReducer, useRef, useState, type FormEvent } from
 import { useQueryClient } from "@tanstack/react-query";
 import { $api, type ComposeResponse } from "../../lib/api/api";
 import { useAccountId } from "../../lib/inbox/useAccountId";
-import { errText } from "../../lib/ui/errText";
 import ReviewInput, { type ReviewedInput } from "../../lib/message/reviewedInput";
 import type { components } from "../../lib/api/api.d";
 import { addressWords } from "./AddressField";
@@ -87,7 +86,7 @@ export default function ComposeBox({ onClose }: { onClose: () => void }) {
     accountId: routeAccountId ?? "",
     step: { kind: "editing" },
   });
-  const { busy, busyRef, operationRevision, error, clearError, run } = useBusyTask();
+  const { busy, busyRef, operationRevision, run } = useBusyTask();
   const [draftId, setDraftId] = useState("");
   const [draftSaveError, setDraftSaveError] = useState("");
   const acknowledgedSaveRef = useRef("");
@@ -271,9 +270,7 @@ export default function ComposeBox({ onClose }: { onClose: () => void }) {
           if (generation !== saveGeneration.current) return;
           // Cancel work already queued behind this failed write, before React renders the error.
           saveGeneration.current++;
-          setDraftSaveError(
-            `${errText(e)} Autosave stopped; check Gmail before resuming this draft.`,
-          );
+          setDraftSaveError("Autosave stopped; check Gmail before resuming this draft.");
         })
         .finally(() => {
           pendingWrites.current--;
@@ -316,7 +313,7 @@ export default function ComposeBox({ onClose }: { onClose: () => void }) {
       setDraftSaveError("");
       dispatch({ type: "draft", patch: emptyDraft });
       await queryClient.invalidateQueries({ queryKey: ["get", "/v1/drafts"] });
-    }, errText);
+    });
   }
 
   async function prepare(event: FormEvent) {
@@ -326,7 +323,7 @@ export default function ComposeBox({ onClose }: { onClose: () => void }) {
     await run(async () => {
       const preview = await compose.mutateAsync({ body: { ...reviewed.input, confirm: false } });
       if (reviewInput.isCurrent(reviewed)) dispatch({ type: "previewed", preview, reviewed });
-    }, errText);
+    });
   }
 
   async function send() {
@@ -384,20 +381,10 @@ export default function ComposeBox({ onClose }: { onClose: () => void }) {
         }
         if (reviewInput.isCurrent(reviewed)) dispatch({ type: "sent", result });
       },
-      (e) => {
-        // The request may have reached Gmail even if its response did not; a retry could duplicate mail.
-        dispatch({ type: "sendFailed" });
-        return errText(e);
-      },
+      // Losing the acknowledgement doesn't make another send safe.
+      () => dispatch({ type: "sendFailed" }),
     );
   }
-
-  const errorAlert = error ? (
-    <InlineAlert>
-      {error}
-      {sendFailed ? " Check Gmail before attempting to send again." : ""}
-    </InlineAlert>
-  ) : null;
 
   return (
     <aside
@@ -411,7 +398,9 @@ export default function ComposeBox({ onClose }: { onClose: () => void }) {
         ) : step.kind === "reviewing" ? (
           <>
             <ComposePreview preview={step.preview} />
-            {errorAlert}
+            {sendFailed ? (
+              <InlineAlert>Check Gmail before attempting to send again.</InlineAlert>
+            ) : null}
             <footer className="mt-2 flex items-center justify-end gap-2">
               {sendFailed ? (
                 <Button variant="subtle" density="compact" type="button" onClick={onClose}>
@@ -427,7 +416,6 @@ export default function ComposeBox({ onClose }: { onClose: () => void }) {
                     onClick={() => {
                       reviewInput.invalidate();
                       dispatch({ type: "edit" });
-                      clearError();
                     }}
                   >
                     Edit
@@ -447,13 +435,8 @@ export default function ComposeBox({ onClose }: { onClose: () => void }) {
           </>
         ) : (
           <>
-            {errorAlert}
             {drafts.isError ? (
-              <DraftReadError
-                error={drafts.error}
-                retrying={drafts.isFetching}
-                onRetry={() => void drafts.refetch()}
-              />
+              <DraftReadError retrying={drafts.isFetching} onRetry={() => void drafts.refetch()} />
             ) : null}
             {draftSaveError ? <DraftSaveError error={draftSaveError} draft={draftInput} /> : null}
             <DraftCompatibilityNotice check={selected.preflight} draft={draftInput} />
