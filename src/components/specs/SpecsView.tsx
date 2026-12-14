@@ -1,15 +1,16 @@
 import { Link } from "@tanstack/react-router";
 import { $api } from "../../lib/api/api";
 import { when } from "../../lib/ui/stamp";
-import { errText } from "../../lib/ui/errText";
-import InlineAlert from "../ui/InlineAlert";
+import Button from "../ui/Button";
 
 export default function SpecsView() {
   const list = $api.useQuery("get", "/v1/specs", {});
 
   return (
     <div className="wrap mx-0 w-full max-w-none px-5 pt-7 pb-14">
-      {list.isError ? <InlineAlert>{errText(list.error)}</InlineAlert> : null}
+      {list.isError ? (
+        <Button onClick={() => void list.refetch()}>Retry loading braids</Button>
+      ) : null}
 
       {list.isFetching && !list.data ? (
         <p className="my-1.5 mb-2 text-xs text-muted">Reading the saved pages…</p>

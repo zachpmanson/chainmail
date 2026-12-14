@@ -7,7 +7,6 @@ import ThreadPreview from "../thread/ThreadPreview";
 import FullThreadRow from "../inbox/FullThreadRow";
 import RankMeta from "../inbox/RankMeta";
 import { $api, searchQuery, type ChainHit } from "../../lib/api/api";
-import { errText } from "../../lib/ui/errText";
 
 /** Sends the query with the chosen roots so the page records it and refreshes can
  *  re-find the thread. */
@@ -72,11 +71,6 @@ export default function AddEmailsModal({
           Search
         </Button>
       </form>
-      {results.isError ? (
-        <p className="mt-2 flex-[1_1_100%] text-xs text-muted" role="alert">
-          {errText(results.error)}
-        </p>
-      ) : null}
       {results.isFetching ? (
         <p className="mt-2 flex-[1_1_100%] text-xs text-muted">Searching…</p>
       ) : null}

@@ -39,7 +39,7 @@ function ToastList({ children }: { children?: ReactNode }) {
           // Base closes the focused toast; the same Escape must not reach inbox/dialog handlers.
           if (event.key === "Escape") event.stopPropagation();
         }}
-        className="pointer-events-none fixed right-[.9rem] bottom-[.9rem] z-80 flex max-w-[min(26rem,calc(100vw-1.8rem))] flex-col items-end gap-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className="pointer-events-none fixed right-[.9rem] bottom-[.9rem] z-80 flex max-h-[calc(100dvh-1.8rem)] max-w-[min(26rem,calc(100vw-1.8rem))] flex-col items-end gap-1.5 overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         {children}
         {[...toasts].reverse().map((toast) => (
@@ -47,9 +47,9 @@ function ToastList({ children }: { children?: ReactNode }) {
             key={toast.id}
             toast={toast}
             swipeDirection={[]}
-            className={`pointer-events-auto flex items-start gap-2 rounded-md border border-l-3 border-line bg-card p-2 pl-3 text-xs/snug text-fg shadow-[0_6px_20px_rgba(0,0,0,.22)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent min-[60rem]:motion-safe:animate-toastin${toast.type === "fail" ? " border-red-700" : ""}`}
+            className={`pointer-events-auto flex max-w-full shrink-0 items-start gap-2 rounded-md border border-l-3 border-line bg-card p-2 pl-3 text-xs/snug text-fg shadow-[0_6px_20px_rgba(0,0,0,.22)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent data-ending-style:hidden min-[60rem]:motion-safe:animate-toastin${toast.type === "fail" ? " border-red-700" : ""}`}
           >
-            <Toast.Title render={<span />} className="flex-1" />
+            <Toast.Title render={<span />} className="min-w-0 flex-1 wrap-anywhere" />
             <Toast.Close
               className={buttonClasses(
                 "bare",

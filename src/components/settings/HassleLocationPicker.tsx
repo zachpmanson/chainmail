@@ -2,11 +2,9 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { $api } from "../../lib/api/api";
 import { type HassleLocation } from "../../lib/hassles/forms";
-import { errText } from "../../lib/ui/errText";
 import Button from "../ui/Button";
 import CheckboxRow from "../ui/CheckboxRow";
 import FormField from "../ui/FormField";
-import InlineAlert from "../ui/InlineAlert";
 import SelectInput from "../ui/SelectInput";
 
 export default function HassleLocationPicker({
@@ -115,9 +113,6 @@ export default function HassleLocationPicker({
           Use calendar
         </Button>
       </div>
-      {auth.isError || calendars.isError || save.isError ? (
-        <InlineAlert>{errText(auth.error || calendars.error || save.error)}</InlineAlert>
-      ) : null}
     </section>
   );
 }

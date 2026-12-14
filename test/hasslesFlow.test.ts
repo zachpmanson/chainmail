@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act, createElement, Fragment } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
+import { type QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
+import { makeQueryClient } from "../src/lib/api/queryClient";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import SettingsHassles from "../src/components/settings/SettingsHassles";
 import HasslesView from "../src/components/hassles/HasslesView";
@@ -61,9 +62,8 @@ beforeEach(async () => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
+  client = makeQueryClient();
+  client.setDefaultOptions({ queries: { retry: false }, mutations: { retry: false } });
   await act(async () =>
     root.render(createElement(QueryClientProvider, { client }, hassleScreen())),
   );
@@ -1016,8 +1016,10 @@ it("exposes global refresh busy state and accessible inventory failures", async 
   });
   await settle();
   expect(refresh().disabled).toBe(false);
-  expect(document.querySelector('[role="alert"]')!.textContent).toContain("disconnected");
-  expect(document.body.textContent).toContain("Refreshing hassles failed");
+  expect(
+    document.querySelectorAll('button[aria-label^="Dismiss:"][aria-label*="disconnected"]'),
+  ).toHaveLength(1);
+  expect(host.textContent).not.toContain("disconnected");
 });
 
 it("completes only the displayed instance, refreshes rather than removes the card, and keeps pencil editing", async () => {
@@ -1204,7 +1206,7 @@ it("retains acknowledged removal after failed GET; retry refresh never resends P
   expect(
     document.querySelector('[aria-label="Dismiss: Removed all reminder resources"]'),
   ).not.toBeNull();
-  expect(document.body.textContent).toContain("Calendar refresh failed");
+  expect(document.body.textContent).toContain("Hassles could not be loaded");
   expect(document.querySelector('[aria-label="Reminders"] [role="status"]')).toBeNull();
   expect(rowAction("Edit Remove me")).toBeNull();
   expect(writes("done")).toHaveLength(1);

@@ -2,11 +2,9 @@ import { $api } from "../../lib/api/api";
 import { useMergeRun } from "../../lib/ops/opsMerges";
 import Checkbox from "../ui/Checkbox";
 import Button from "../ui/Button";
-import InlineAlert from "../ui/InlineAlert";
 import MergeCard from "./MergeCard";
 import MergeConfirm from "./MergeConfirm";
 import MergePlanDetails from "./MergePlanDetails";
-import { errText } from "../../lib/ui/errText";
 
 export default function OpsMerges() {
   const plan = $api.useQuery("get", "/v1/ops/plan", {});
@@ -16,9 +14,6 @@ export default function OpsMerges() {
 
   return (
     <>
-      {plan.isError ? <InlineAlert>{errText(plan.error)}</InlineAlert> : null}
-      {run.error ? <InlineAlert>{run.error}</InlineAlert> : null}
-
       <h2 className="mt-4 mb-0.5 text-xs tracking-[.1em] text-muted uppercase">Merge plan</h2>
       {applicable.length > 0 ? (
         <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-line bg-quote px-3 py-1.5">

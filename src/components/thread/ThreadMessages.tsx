@@ -14,7 +14,7 @@ import { usePreferOriginal } from "../../lib/thread/usePreferOriginal";
 import { useMediaPull } from "../../lib/thread/useMediaPull";
 import { useLandOnNewest } from "../../lib/thread/useLandOnNewest";
 import { useReplyTarget } from "../../lib/thread/useReplyTarget";
-import Failure from "./Failure";
+import Button from "../ui/Button";
 import ParticipantsPanel from "./ParticipantsPanel";
 import { castOfEntries } from "./Participants";
 import ReplyBox from "../compose/ReplyBox";
@@ -53,7 +53,7 @@ export default function ThreadMessages({
   );
 
   const { flip, pending: readingPending } = usePreferOriginal();
-  const { pulling, pullNote, pull } = useMediaPull({ accountId });
+  const { pulling, pull } = useMediaPull({ accountId });
   // Re-attach when entries change: `attach` only wires elements present at the time.
   useEffect(() => {
     const detach = attach(document);
@@ -107,7 +107,7 @@ export default function ThreadMessages({
   return (
     <div className="stream">
       {fetched.isError ? (
-        <Failure error={fetched.error} />
+        <Button onClick={() => void fetched.refetch()}>Retry loading thread</Button>
       ) : notice ? (
         <p className="mt-2 flex-[1_1_100%] text-xs text-muted">{notice}</p>
       ) : null}
@@ -116,14 +116,6 @@ export default function ThreadMessages({
           Reply target access is not yet confirmed for this account. Your words are retained;
           autosave, preview and send are paused.
         </InlineAlert>
-      ) : null}
-      {pullNote ? (
-        <p
-          className="mt-0 mb-3 rounded-md border border-l-3 border-accent bg-card px-3 py-2 text-sm text-fg"
-          role="status"
-        >
-          {pullNote}
-        </p>
       ) : null}
       <ParticipantsPanel
         v={{

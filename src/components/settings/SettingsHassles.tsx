@@ -1,8 +1,6 @@
 import { useIsMutating } from "@tanstack/react-query";
 import { $api } from "../../lib/api/api";
 import { locationKey } from "../../lib/hassles/forms";
-import { errText } from "../../lib/ui/errText";
-import InlineAlert from "../ui/InlineAlert";
 import HassleLocationPicker from "./HassleLocationPicker";
 import SettingsSection from "./SettingsSection";
 
@@ -20,7 +18,6 @@ export default function SettingsHassles() {
       title="Hassles"
       description="Choose one connected account and a dedicated reminder calendar."
     >
-      {config.isError ? <InlineAlert compact>{errText(config.error)}</InlineAlert> : null}
       {config.isPending ? <p>Reading reminder settings…</p> : null}
       {config.data && !config.data.enabled ? (
         <p className="text-xs text-muted">

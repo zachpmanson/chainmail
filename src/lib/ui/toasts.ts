@@ -63,6 +63,14 @@ export function pushToast(text: string, kind: Toast["kind"] = "note", ttl: numbe
   return id;
 }
 
+/** A failing background refresh must not fill the screen with identical errors. */
+export function pushFailure(text: string) {
+  return (
+    toasts.find((toast) => toast.kind === "fail" && toast.text === text)?.id ??
+    pushToast(text, "fail")
+  );
+}
+
 export function clearToasts() {
   for (const at of timers.values()) clearTimeout(at);
   timers.clear();

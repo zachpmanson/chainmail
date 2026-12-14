@@ -1,4 +1,5 @@
-import { MutationCache, QueryClient } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
+import { reportReadError } from "./readError";
 import { reportWriteError } from "./writeIntent";
 import { ApiError, isAnswer } from "./api";
 
@@ -15,6 +16,10 @@ function retryDelay(_attempt: number, err: Error): number {
 
 export function makeQueryClient(): QueryClient {
   return new QueryClient({
+    // One report per exhausted request, not per component observing it or per retry.
+    queryCache: new QueryCache({
+      onError: (error, query) => reportReadError(error, query.queryKey),
+    }),
     mutationCache: new MutationCache({
       onError: (error, _variables, _context, mutation) => reportWriteError(error, mutation),
     }),

@@ -1,9 +1,7 @@
 import { $api } from "../../lib/api/api";
 import Button from "../ui/Button";
 import ButtonLink from "../ui/ButtonLink";
-import { errText } from "../../lib/ui/errText";
 import SettingsSection from "./SettingsSection";
-import InlineAlert from "../ui/InlineAlert";
 
 /** Mailbox connection and disconnection controls, including their confirmation boundary. */
 export default function SettingsAccounts() {
@@ -20,7 +18,7 @@ export default function SettingsAccounts() {
       description="Connect the mailboxes Chainmail syncs. Disconnecting keeps already imported mail."
     >
       {auth.isError ? (
-        <InlineAlert compact>{errText(auth.error)}</InlineAlert>
+        <Button onClick={() => void auth.refetch()}>Retry accounts</Button>
       ) : auth.isPending ? (
         <p className="mt-3 mb-0 text-xs/normal text-muted">Checking connected accounts…</p>
       ) : (
@@ -65,9 +63,6 @@ export default function SettingsAccounts() {
               No Gmail accounts connected. Mailbox syncing is paused.
             </p>
           )}
-          {disconnect.isError ? (
-            <InlineAlert compact>Could not disconnect: {errText(disconnect.error)}</InlineAlert>
-          ) : null}
           <ButtonLink variant="primary" href="/auth/login">
             {connected.length === 0 ? "Sign in with Google" : "Connect another account"}
           </ButtonLink>

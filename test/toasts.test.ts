@@ -3,6 +3,7 @@ import { act, createElement as h, StrictMode, useEffect, type ReactNode } from "
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import ToastHost from "../src/components/ui/ToastHost";
+import { makeQueryClient } from "../src/lib/api/queryClient";
 import {
   clearToasts,
   dismissToast,
@@ -78,6 +79,37 @@ function NamedCaller({ name, resetKey }: { name: string; resetKey?: unknown }) {
 function callerButton(text: string) {
   return [...host.querySelectorAll("button")].find((button) => button.textContent === text)!;
 }
+
+it("coalesces repeated read failures until dismissal without exposing query parameters", async () => {
+  await render();
+  const client = makeQueryClient();
+  const refresh = () =>
+    client.fetchQuery({
+      queryKey: ["get", "/v1/search", { q: "private terms" }],
+      queryFn: async () => {
+        throw new Error("Offline");
+      },
+      retry: false,
+    });
+  const fail = async () => {
+    await act(async () => {
+      await expect(refresh()).rejects.toThrow("Offline");
+    });
+    await advance(0);
+  };
+  try {
+    await fail();
+    await fail();
+    const message = "Mail search could not be loaded: Offline";
+    expect(snapshot()).toEqual([{ id: expect.any(Number), kind: "fail", text: message }]);
+    await click(closeButton(message));
+    expect(snapshot()).toEqual([]);
+    await fail();
+    expect(closeButton(message)).not.toBeNull();
+  } finally {
+    client.clear();
+  }
+});
 
 it("retains numeric monotonic IDs and oldest-first module snapshots without a Host", async () => {
   await render(null);

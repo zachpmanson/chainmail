@@ -8,7 +8,8 @@ import { build } from "esbuild";
 const browser = String.raw`
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { makeQueryClient } from "./src/lib/api/queryClient";
 import HasslesView from "./src/components/hassles/HasslesView";
 import ToastHost from "./src/components/ui/ToastHost";
 import WriteStatus from "./src/components/ui/WriteStatus";
@@ -35,9 +36,9 @@ globalThis.fetch = async (request) => {
   if (body?.action === "done") await removal;
   return new Response(payload, { status: result.status, headers: { "Content-Type": "application/json" } });
 };
-const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+const client = makeQueryClient();
 createRoot(document.getElementById("app")).render(<QueryClientProvider client={client}><HasslesView /><ToastHost><WriteStatus /></ToastHost></QueryClientProvider>);
-const wait = async (condition) => { for (let i = 0; i < 300; i++) { if (condition()) return; await new Promise(resolve => setTimeout(resolve, 10)); } throw Error("Timed out: " + document.body.textContent); };
+const wait = async (condition) => { for (let i = 0; i < 300; i++) { if (condition()) return; await new Promise(resolve => setTimeout(resolve, 10)); } throw Error("Timed out: " + condition + " | " + document.body.innerText); };
 const action = label => document.querySelector('button[aria-label="' + label + '"]');
 const button = text => [...document.querySelectorAll("button")].find(el => el.textContent === text);
 const check = (condition, message) => { if (!condition) throw Error(message); };
@@ -67,7 +68,16 @@ const fill = (element, value) => { Object.getOwnPropertyDescriptor(HTMLTextAreaE
   await wait(() => !action("Edit Alpha edited"));
   fixture.handle("/__hassles_fixture", "POST", { mode: "inventory-error" });
   releaseRemoval();
-  await wait(() => button("Retry refresh"));
+  const failure = () => document.querySelector('button[aria-label^="Dismiss: Hassles could not be loaded"]');
+  await wait(() => button("Retry refresh") && failure());
+  check(!document.getElementById("app").textContent.includes("Hassles could not be loaded"), "Error also appeared inline");
+  const viewport = failure().closest('[role="region"]');
+  const bounds = viewport.getBoundingClientRect();
+  check(getComputedStyle(viewport).position === "fixed" && Math.abs(innerWidth - bounds.right) < 32 && Math.abs(innerHeight - bounds.bottom) < 32, "Snackbar not at bottom right");
+  failure().click();
+  // Virtual time can advance before the frame that unmounts an exiting Base UI toast.
+  await wait(() => !failure()?.getClientRects().length);
+  check(button("Retry refresh"), "Dismissal lost the recovery action");
   check(document.body.textContent.includes("Removed all reminder resources"), "Acknowledged removal was lost after GET failure");
   check(!action("Edit Alpha edited"), "Failed GET resurrected removed row");
   const before = posts;
@@ -91,7 +101,7 @@ const fill = (element, value) => { Object.getOwnPropertyDescriptor(HTMLTextAreaE
   releaseCreate();
   await wait(() => !action("Edit Gamma").disabled && !action("Edit Delta").disabled && !document.body.textContent.includes("Updating Calendar…"));
   check(input.value === "Next draft", "Acknowledgement overwrote later input");
-  document.getElementById("results").textContent = "PASS: hydrated pending edits, independent rows, intermediate read, confirmed delete/failed GET, GET-only retry and rapid Enter/Add";
+  document.getElementById("results").textContent = "PASS: hydrated pending edits, independent rows, intermediate read, confirmed delete/failed GET, bottom-right snackbar dismissal, GET-only retry and rapid Enter/Add";
 })().catch(error => { document.getElementById("results").textContent = "FAIL: " + error.stack; });
 `;
 const assets = "cmd/server/dist/assets";

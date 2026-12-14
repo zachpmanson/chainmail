@@ -36,9 +36,13 @@ function FolderRows({
         <p className="mx-2 my-1.5 text-xs/snug text-muted">Reading folders…</p>
       ) : null}
       {folders.isError ? (
-        <p className="mx-2 my-1.5 text-xs/snug text-muted" role="alert">
-          The folder list could not be read.
-        </p>
+        <Menu.Item
+          className={menuItemClasses}
+          closeOnClick={false}
+          onClick={() => void folders.refetch()}
+        >
+          Retry folders
+        </Menu.Item>
       ) : null}
       <Menu.Item
         className={cn(menuItemClasses, accountId && "pl-4")}
@@ -167,9 +171,13 @@ export default function FolderPicker({
               <p className="mx-2 my-1.5 text-xs/snug text-muted">Reading connected accounts…</p>
             ) : null}
             {auth.isError ? (
-              <p className="mx-2 my-1.5 text-xs/snug text-muted" role="alert">
-                Connected accounts could not be read.
-              </p>
+              <Menu.Item
+                className={menuItemClasses}
+                closeOnClick={false}
+                onClick={() => void auth.refetch()}
+              >
+                Retry connected accounts
+              </Menu.Item>
             ) : null}
             {accounts.length === 0 && !auth.isPending && !auth.isError ? (
               <FolderRows current={current} onPick={onPick} />

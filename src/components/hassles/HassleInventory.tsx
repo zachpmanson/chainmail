@@ -2,7 +2,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useSyncExternalStore } from "react";
 import { type HassleLocation, type HassleTask } from "../../lib/hassles/forms";
 import { hassleOperations, projectTasks } from "../../lib/hassles/operations";
-import { errText } from "../../lib/ui/errText";
 import Button from "../ui/Button";
 import DialogShell from "../ui/DialogShell";
 import InlineAlert from "../ui/InlineAlert";
@@ -35,7 +34,11 @@ export default function HassleInventory({
         <HassleForm busy={busy} onSave={store.create} />
       </div>
       <section aria-label="Reminders" className="flex min-w-0 flex-col gap-3">
-        {inventory.isError ? <InlineAlert>{errText(inventory.error)}</InlineAlert> : null}
+        {inventory.isError && !state.refreshError ? (
+          <Button disabled={inventory.isFetching} onClick={store.refresh}>
+            Retry loading reminders
+          </Button>
+        ) : null}
         {state.operations
           .filter(
             (op) =>
@@ -52,7 +55,7 @@ export default function HassleInventory({
           .map((op) => (
             <div key={op.token} role="status" className="wrap-break-word">
               <InlineAlert>
-                {op.original?.title ?? op.request.schedule?.title}: {op.error}
+                {op.original?.title ?? op.request.schedule?.title} · Unconfirmed.
                 {op.blocked
                   ? " Refresh required before using this reminder again."
                   : " Calendar refreshed; the write may have partially applied."}
@@ -76,11 +79,6 @@ export default function HassleInventory({
               ) : null}
             </div>
           ))}
-        {state.refreshError ? (
-          <InlineAlert>
-            Calendar refresh failed: {state.refreshError}. Saved changes will not be sent again.
-          </InlineAlert>
-        ) : null}
         {state.refreshError ? (
           <Button disabled={state.refreshing} onClick={store.refresh}>
             Retry refresh

@@ -5,14 +5,12 @@ import { usePrefs } from "../../lib/prefs/usePrefs";
 import Palette from "./Palette";
 import FolderPicker from "../inbox/FolderPicker";
 import SelectInput from "../ui/SelectInput";
-import InlineAlert from "../ui/InlineAlert";
 import SettingsHassles from "./SettingsHassles";
 import SettingsAccounts from "./SettingsAccounts";
 import SettingsCorpus from "./SettingsCorpus";
 import SettingsServices from "./SettingsServices";
 import SettingRow from "./SettingRow";
 import SettingsSection from "./SettingsSection";
-import { errText } from "../../lib/ui/errText";
 
 /** The server's canonical cadence words (cmd/server/schedule.go). */
 const CADENCES: [string, string][] = [
@@ -90,8 +88,6 @@ export default function SettingsView() {
       <header className="mx-0.5 my-1 mb-1.5">
         <h1 className="m-0 text-2xl">Settings</h1>
       </header>
-
-      {settings.isError ? <InlineAlert compact>{errText(settings.error)}</InlineAlert> : null}
 
       <SettingsAccounts />
       <SettingsHassles />
@@ -211,7 +207,6 @@ export default function SettingsView() {
             </SelectInput>
           </SettingRow>
         </div>
-        {people.isError ? <InlineAlert compact>{errText(people.error)}</InlineAlert> : null}
       </SettingsSection>
       <SettingsCorpus stats={stats} />
 

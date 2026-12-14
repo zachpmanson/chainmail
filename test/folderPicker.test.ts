@@ -357,14 +357,11 @@ it.each(["pending", "error"])(
     const { trigger } = await mount();
     await pick(trigger);
     expect(menu()?.textContent).toContain(
-      status === "pending"
-        ? "Reading connected accounts…"
-        : "Connected accounts could not be read.",
+      status === "pending" ? "Reading connected accounts…" : "Retry connected accounts",
     );
-    if (status === "error")
-      expect(document.querySelector('[role="alert"]')?.textContent).toContain("Connected accounts");
+    expect(document.querySelector('[role="alert"]')).toBeNull();
     expect(state.queries).toEqual([]);
-    expect(items()).toHaveLength(1);
+    expect(items()).toHaveLength(status === "error" ? 2 : 1);
   },
 );
 
@@ -384,11 +381,13 @@ it.each(["pending", "error", "empty"])(
       status === "pending"
         ? "Reading folders…"
         : status === "error"
-          ? "The folder list could not be read."
+          ? "Retry folders"
           : "No message carries a label yet",
     );
-    expect(items(personal).map((item) => item.textContent)).toEqual(["All mail"]);
-    if (status === "error") expect(personal.querySelector('[role="alert"]')).not.toBeNull();
+    expect(items(personal).map((item) => item.textContent)).toEqual(
+      status === "error" ? ["Retry folders", "All mail"] : ["All mail"],
+    );
+    expect(personal.querySelector('[role="alert"]')).toBeNull();
   },
 );
 
